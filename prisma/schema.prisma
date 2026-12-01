@@ -1,8 +1,8 @@
-// Prisma schema for Daraz-like e-commerce site
+// Prisma schema for ShopZilla e-commerce site
 //
 // Database provider is controlled by the DATABASE_PROVIDER env var.
 // For PostgreSQL (production):  set DATABASE_PROVIDER=postgresql  and
-//   DATABASE_URL="postgresql://user:password@host:5432/daraz?schema=public"
+//   DATABASE_URL="postgresql://user:password@host:5432/shopzilla?schema=public"
 // For SQLite (local dev):       set DATABASE_PROVIDER=sqlite       and
 //   DATABASE_URL="file:./db/custom.db"
 //
@@ -31,13 +31,26 @@ model User {
   address       String?
   avatar        String?
   storeName     String? // for retailers
+  shopSlug      String?    @unique
+  shopBanner    String?
+  shopBio       String?
+  affiliateCode String?    @unique
+  referredById  String?
+  referredBy    User?      @relation("AffiliateReferrals", fields: [referredById], references: [id])
+  referrals     User[]     @relation("AffiliateReferrals")
+  affiliateCommissionRate Float @default(5.0)
+  affiliateBalance        Float @default(0.0)
   createdAt     DateTime   @default(now())
   updatedAt     DateTime   @updatedAt
   products      Product[]
   cartItems     CartItem[]
-  orders        Order[]
+  orders        Order[]    @relation("UserOrders")
+  referredOrders Order[]   @relation("AffiliateOrders")
   reviews       Review[]
   wishlist      Wishlist[]
+  questions     ProductQuestion[]
+  coupons       Coupon[]
+  affiliateEarnings AffiliateEarning[]
 }
 
 // OTP codes for phone verification and password reset.
@@ -61,6 +74,7 @@ model Category {
   parent    Category?  @relation("CategoryTree", fields: [parentId], references: [id])
   children  Category[]  @relation("CategoryTree")
   products  Product[]
+  coupons   Coupon[]
   createdAt DateTime   @default(now())
 }
 
@@ -79,6 +93,9 @@ model Product {
   status       String     @default("ACTIVE") // ACTIVE | INACTIVE
   isFlashSale  Boolean    @default(false)
   isFeatured   Boolean    @default(false)
+  purchasePrice     Float?     // Wholesale / Purchase value for gross profit calculation
+  allowLossSale     Boolean    @default(false) // Parameter to permit selling price less than purchase price
+  options           String?    // JSON array of product options (e.g. Color Family, Size)
   brand             String?
   model             String?
   sku               String?
@@ -98,6 +115,7 @@ model Product {
   orderItems        OrderItem[]
   reviews           Review[]
   wishlist          Wishlist[]
+  questions         ProductQuestion[]
   createdAt         DateTime    @default(now())
   updatedAt         DateTime    @updatedAt
 
@@ -112,23 +130,39 @@ model Product {
 }
 
 model CartItem {
-  id        String   @id @default(cuid())
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  productId String
-  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
-  quantity  Int      @default(1)
-  createdAt DateTime @default(now())
+  id                    String   @id @default(cuid())
+  userId                String
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId             String?
+  product               Product? @relation(fields: [productId], references: [id], onDelete: Cascade)
+  quantity              Int      @default(1)
+  // Flexible Bundle Package support
+  isBundle              Boolean  @default(false)
+  bundleConfigId        String?
+  bundleName            String?
+  bundlePrice           Float?
+  bundleOriginalPrice   Float?
+  bundleDiscountPercent Float?
+  bundleItems           String?  // JSON string: BundleSubItem[]
+  createdAt             DateTime @default(now())
+
+  @@index([userId])
+  @@index([isBundle])
 }
 
 model Order {
   id            String      @id @default(cuid())
   userId        String
-  user          User        @relation(fields: [userId], references: [id])
+  user          User        @relation("UserOrders", fields: [userId], references: [id])
   orderNumber   String      @unique
   total         Float
   subtotal      Float
   shipping      Float       @default(0)
+  couponCode    String?
+  discount      Float       @default(0)
+  affiliateId   String?
+  affiliate     User?       @relation("AffiliateOrders", fields: [affiliateId], references: [id])
+  affiliateCommission Float @default(0)
   status        String      @default("PENDING") // PENDING | CONFIRMED | SHIPPED | DELIVERED | CANCELLED
   paymentStatus String      @default("UNPAID") // UNPAID | PAID | FAILED | REFUNDED
   paymentMethod String      @default("COD") // COD | CARD | BKASH | NAGAD
@@ -136,21 +170,79 @@ model Order {
   address       String
   phone         String
   recipientName String
-  items        OrderItem[]
+  cancelReason  String?
+  refundStatus  String?     // NONE | REQUESTED | APPROVED | REJECTED | REFUNDED
+  items         OrderItem[]
+  affiliateEarnings AffiliateEarning[]
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
 }
 
+model Coupon {
+  id                      String    @id @default(cuid())
+  code                    String    @unique
+  discountType            String    @default("PERCENTAGE") // PERCENTAGE | FIXED
+  discountValue           Float
+  minOrderAmount          Float     @default(0)
+  maxDiscount             Float?
+  startDate               DateTime?
+  endDate                 DateTime?
+  usageLimit              Int?
+  usedCount               Int       @default(0)
+  active                  Boolean   @default(true)
+  affiliateId             String?
+  affiliate               User?     @relation(fields: [affiliateId], references: [id])
+  affiliateCommissionRate Float?
+  categoryId              String?
+  category                Category? @relation(fields: [categoryId], references: [id])
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+
+  @@index([code])
+  @@index([active])
+  @@index([affiliateId])
+  @@index([categoryId])
+}
+
+model AffiliateEarning {
+  id             String   @id @default(cuid())
+  affiliateId    String
+  affiliate      User     @relation(fields: [affiliateId], references: [id], onDelete: Cascade)
+  referredUserId String?
+  orderId        String?
+  order          Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  couponCode     String?
+  amount         Float
+  rate           Float
+  type           String   @default("ORDER_COMMISSION") // ORDER_COMMISSION | SIGNUP_BONUS | PROMO_USAGE
+  status         String   @default("APPROVED") // PENDING | APPROVED | PAID
+  notes          String?
+  createdAt      DateTime @default(now())
+
+  @@index([affiliateId])
+  @@index([orderId])
+  @@index([createdAt])
+}
+
 model OrderItem {
-  id        String  @id @default(cuid())
-  orderId   String
-  order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  productId String
-  product   Product @relation(fields: [productId], references: [id])
-  name      String // snapshot
-  price     Float  // snapshot
-  image     String // snapshot
-  quantity  Int
+  id                    String   @id @default(cuid())
+  orderId               String
+  order                 Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId             String?
+  product               Product? @relation(fields: [productId], references: [id])
+  name                  String   // snapshot (or bundle name)
+  price                 Float    // snapshot (or bundle unit price)
+  image                 String   // snapshot (or bundle banner)
+  quantity              Int      @default(1)
+  // Flexible Bundle Package support
+  isBundle              Boolean  @default(false)
+  bundleConfigId        String?
+  bundleDiscountPercent Float?   @default(0)
+  bundleDiscountAmount  Float?   @default(0)
+  bundleItems           String?  // JSON string: BundleSubItem[]
+
+  @@index([orderId])
+  @@index([isBundle])
 }
 
 model Review {
@@ -178,9 +270,126 @@ model Wishlist {
   @@unique([userId, productId])
 }
 
+model ProductQuestion {
+  id         String    @id @default(cuid())
+  productId  String
+  product    Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User      @relation(fields: [userId], references: [id])
+  question   String
+  answer     String?
+  answeredAt DateTime?
+  answeredBy String?
+  createdAt  DateTime  @default(now())
+
+  @@index([productId, createdAt])
+  @@index([userId])
+}
+
 model SiteConfig {
   key       String   @id
   value     String   // json string or text value
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+model AnalyticsEvent {
+  id          String   @id @default(cuid())
+  visitorId   String   // anonymous persistent UUID for guest or logged-in
+  userId      String?  // user ID if logged in
+  eventType   String   // PAGE_VIEW | SEARCH | PRODUCT_VIEW | CATEGORY_VIEW | STORE_VIEW
+  path        String?  // current path or URL
+  query       String?  // search keyword if search event
+  productId   String?  // product id if product view event
+  productName String?  // snapshot of product name
+  storeName   String?  // store name if store view
+  metadata    String?  // JSON string for additional attributes
+  ip          String?
+  userAgent   String?
+  createdAt   DateTime @default(now())
+
+  @@index([eventType, createdAt])
+  @@index([visitorId])
+  @@index([userId])
+  @@index([query])
+  @@index([productId])
+}
+
+model ContactMessage {
+  id        String   @id @default(cuid())
+  name      String
+  email     String?
+  phone     String?
+  subject   String?
+  message   String
+  status    String   @default("UNREAD") // UNREAD | READ | RESOLVED
+  createdAt DateTime @default(now())
+
+  @@index([status, createdAt])
+}
+
+// Config-Driven Flexible Bundle / Custom Package Builder
+model BundleConfig {
+  id                   String   @id @default(cuid())
+  slug                 String   @unique // e.g. "attar-flexiplan"
+  title                String   // e.g. "Attar Flexi-Box Builder"
+  subtitle             String?
+  bannerImage          String?
+  isActive             Boolean  @default(true)
+
+  // Unit configuration
+  unitName             String   @default("ml") // "ml", "g", "pcs"
+  unitSingular         String   @default("Bottle")
+  unitPlural           String   @default("Bottles")
+
+  // JSON: Array of BundleVariantOption (e.g., 3ml, 6ml, 9ml)
+  variants             String   // Stored as JSON string
+
+  // Validation rules
+  minItems             Int      @default(3)
+  maxItems             Int?     @default(12)
+  minOrderAmount       Float?   @default(0)
+
+  // JSON: Array of BundleDiscountTier (e.g., 3+ = 5%, 5+ = 10%)
+  tiers                String   // Stored as JSON string
+
+  // Product Selection / Mapping
+  productSelectionMode String   @default("CATEGORY") // "CATEGORY" | "MANUAL"
+  categorySlug         String?  // Target category slug if CATEGORY mode
+  productIds           String?  // JSON array of Product IDs if MANUAL mode
+
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@index([slug])
+  @@index([isActive])
+}
+
+model Brand {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  slug        String   @unique
+  logo        String?
+  description String?
+  website     String?
+  isFeatured  Boolean  @default(false)
+  status      String   @default("ACTIVE") // ACTIVE | INACTIVE
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([status])
+  @@index([isFeatured])
+}
+
+model Media {
+  id        String   @id @default(cuid())
+  name      String
+  url       String   @unique
+  size      Int?     // Size in bytes
+  mimeType  String?
+  folder    String?  @default("products")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([createdAt])
 }

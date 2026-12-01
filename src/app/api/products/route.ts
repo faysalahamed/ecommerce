@@ -139,6 +139,18 @@ export async function POST(req: NextRequest) {
 
     const input = validation.data
 
+    if (
+      input.purchasePrice !== undefined &&
+      input.purchasePrice !== null &&
+      input.price < input.purchasePrice &&
+      !input.allowLossSale
+    ) {
+      return errorResponse(
+        `Sales price (৳${input.price}) cannot be less than purchase value (৳${input.purchasePrice}) unless 'Allow Sale Below Purchase Value' is enabled.`,
+        400
+      )
+    }
+
     const category = await db.category.findUnique({ where: { id: input.categoryId } })
     if (!category) return errorResponse('Category not found', 400)
 
@@ -148,6 +160,13 @@ export async function POST(req: NextRequest) {
       description: input.description,
       price: input.price,
       comparePrice: input.comparePrice,
+      purchasePrice: input.purchasePrice ?? null,
+      allowLossSale: Boolean(input.allowLossSale),
+      options: input.options
+        ? typeof input.options === 'string'
+          ? input.options
+          : JSON.stringify(input.options)
+        : null,
       images: JSON.stringify(input.images || []),
       stock: input.stock,
       brand: input.brand,

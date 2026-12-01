@@ -7,6 +7,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { ProductCard, type ProductFE } from '@/components/ecommerce/product-card'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Loader2, ArrowDown, CheckCircle2, Flame, TrendingUp, Zap } from 'lucide-react'
+import { trackEvent } from '@/lib/visitor'
 
 const PAGE_SIZE = 24 // Scalable batch size for 100k+ products
 
@@ -66,6 +67,21 @@ export function ProductListView({ initialQuery }: { initialQuery?: string }) {
         setProducts(fetched)
         setTotal(data.total || fetched.length)
         setHasMore(data.hasMore !== undefined ? data.hasMore : fetched.length === PAGE_SIZE)
+
+        // Track search or category view
+        if (query) {
+          trackEvent({
+            eventType: 'SEARCH',
+            query,
+            metadata: { count: data.total || fetched.length },
+          })
+        } else if (categoryId) {
+          trackEvent({
+            eventType: 'CATEGORY_VIEW',
+            path: `/category/${categoryId}`,
+            metadata: { categoryName, count: data.total || fetched.length },
+          })
+        }
       } finally {
         if (!cancelled) setLoading(false)
       }

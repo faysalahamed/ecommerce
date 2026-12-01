@@ -12,7 +12,13 @@ export async function GET() {
       orderBy: { createdAt: 'desc' },
     })
     return NextResponse.json({
-      items: items.map((i) => ({ ...i, product: { ...i.product, images: JSON.parse(i.product.images) } })),
+      items: items.map((i) => ({
+        ...i,
+        product: i.product
+          ? { ...i.product, images: JSON.parse(i.product.images) }
+          : null,
+        bundleItems: i.bundleItems ? JSON.parse(i.bundleItems) : null,
+      })),
     })
   } catch (e) {
     console.error('Cart GET error:', e)
@@ -26,6 +32,39 @@ export async function POST(req: NextRequest) {
     if (!session) return NextResponse.json({ error: 'Please login first' }, { status: 401 })
 
     const body = await req.json()
+
+    // Handle Flexible Bundle / Custom Package Line Item
+    if (body.isBundle) {
+      const {
+        bundleConfigId,
+        bundleName,
+        bundlePrice,
+        bundleOriginalPrice,
+        bundleDiscountPercent = 0,
+        bundleItems = [],
+        quantity = 1,
+      } = body
+
+      if (!bundleItems || bundleItems.length === 0) {
+        return NextResponse.json({ error: 'Bundle must contain at least one item' }, { status: 400 })
+      }
+
+      const item = await db.cartItem.create({
+        data: {
+          userId: session.userId,
+          isBundle: true,
+          bundleConfigId: bundleConfigId || null,
+          bundleName: bundleName || 'Custom Package',
+          bundlePrice: Number(bundlePrice),
+          bundleOriginalPrice: Number(bundleOriginalPrice || bundlePrice),
+          bundleDiscountPercent: Number(bundleDiscountPercent) || 0,
+          bundleItems: JSON.stringify(bundleItems),
+          quantity: Number(quantity) || 1,
+        },
+      })
+      return NextResponse.json({ item: { ...item, bundleItems } })
+    }
+
     const { productId, quantity = 1 } = body
     if (!productId) return NextResponse.json({ error: 'productId required' }, { status: 400 })
 

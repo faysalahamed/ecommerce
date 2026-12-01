@@ -15,6 +15,22 @@ import {
   DEFAULT_TOPBAR_CONFIG,
   type TopbarConfig,
 } from '@/lib/topbar'
+import {
+  DEFAULT_HERO_SIDE_BANNERS,
+  DEFAULT_AD_BANNERS,
+  DEFAULT_CUSTOMER_CARE_CONFIG,
+  DEFAULT_ABOUT_US_CONFIG,
+  DEFAULT_CONTACT_US_CONFIG,
+  type HeroSideBanner,
+  type AdBannersConfig,
+  type CustomerCareConfig,
+  type AboutUsConfig,
+  type ContactUsConfig,
+} from '@/lib/promo-config'
+import {
+  DEFAULT_ROLE_PERMISSIONS,
+  type RolePermissionsMap,
+} from '@/lib/permissions'
 
 // GET /api/config
 // Returns public site configuration flags, banners, delivery settings, locations, hubs, hero slider slides, and parameterized flash sale config
@@ -30,12 +46,24 @@ export async function GET() {
     startTime: string
     endTime: string
     discountNote?: string
-  } | null = null
+  } | null = {
+    enabled: true,
+    title: 'Flash Sale',
+    startTime: new Date(Date.now() - 3600 * 1000).toISOString(),
+    endTime: new Date(Date.now() + 86400 * 1000 * 7).toISOString(),
+    discountNote: 'On Sale Now',
+  }
   let topbarConfig: TopbarConfig | null = null
+  let heroSideBanners: HeroSideBanner[] | null = null
+  let adBanners: AdBannersConfig | null = null
+  let customerCareConfig: CustomerCareConfig | null = null
+  let aboutUsConfig: AboutUsConfig | null = null
+  let contactUsConfig: ContactUsConfig | null = null
+  let rolePermissions: RolePermissionsMap = { ...DEFAULT_ROLE_PERMISSIONS }
 
   try {
     const rows: any = await db.$queryRawUnsafe(
-      `SELECT key, value FROM "SiteConfig" WHERE key IN ('promo_banner', 'delivery_config', 'delivery_locations', 'delivery_hubs', 'hero_slides', 'flash_sale_config', 'topbar_config')`
+      `SELECT key, value FROM "SiteConfig" WHERE key IN ('promo_banner', 'delivery_config', 'delivery_locations', 'delivery_hubs', 'hero_slides', 'flash_sale_config', 'topbar_config', 'hero_side_banners', 'ad_banners', 'customer_care_config', 'about_us_config', 'contact_us_config', 'role_menu_permissions')`
     )
     if (rows && rows.length > 0) {
       for (const row of rows) {
@@ -119,6 +147,66 @@ export async function GET() {
             // fallback
           }
         }
+        if (row.key === 'hero_side_banners' && row.value) {
+          try {
+            const parsed = JSON.parse(row.value)
+            if (Array.isArray(parsed) && parsed.length > 0) {
+              heroSideBanners = parsed
+            }
+          } catch {
+            // fallback
+          }
+        }
+        if (row.key === 'ad_banners' && row.value) {
+          try {
+            const parsed = JSON.parse(row.value)
+            if (parsed && typeof parsed === 'object') {
+              adBanners = { ...DEFAULT_AD_BANNERS, ...parsed }
+            }
+          } catch {
+            // fallback
+          }
+        }
+        if (row.key === 'customer_care_config' && row.value) {
+          try {
+            const parsed = JSON.parse(row.value)
+            if (parsed && typeof parsed === 'object') {
+              customerCareConfig = { ...DEFAULT_CUSTOMER_CARE_CONFIG, ...parsed }
+            }
+          } catch {
+            // fallback
+          }
+        }
+        if (row.key === 'about_us_config' && row.value) {
+          try {
+            const parsed = JSON.parse(row.value)
+            if (parsed && typeof parsed === 'object') {
+              aboutUsConfig = { ...DEFAULT_ABOUT_US_CONFIG, ...parsed }
+            }
+          } catch {
+            // fallback
+          }
+        }
+        if (row.key === 'contact_us_config' && row.value) {
+          try {
+            const parsed = JSON.parse(row.value)
+            if (parsed && typeof parsed === 'object') {
+              contactUsConfig = { ...DEFAULT_CONTACT_US_CONFIG, ...parsed }
+            }
+          } catch {
+            // fallback
+          }
+        }
+        if (row.key === 'role_menu_permissions' && row.value) {
+          try {
+            const parsed = JSON.parse(row.value)
+            if (parsed && typeof parsed === 'object') {
+              rolePermissions = { ...DEFAULT_ROLE_PERMISSIONS, ...parsed }
+            }
+          } catch {
+            // fallback
+          }
+        }
       }
     }
   } catch {
@@ -141,8 +229,14 @@ export async function GET() {
     deliveryLocations,
     deliveryHubs,
     heroSlides: heroSlides || HERO_SLIDES,
+    heroSideBanners: heroSideBanners || DEFAULT_HERO_SIDE_BANNERS,
+    adBanners: adBanners || DEFAULT_AD_BANNERS,
+    customerCareConfig: customerCareConfig || DEFAULT_CUSTOMER_CARE_CONFIG,
+    aboutUsConfig: aboutUsConfig || DEFAULT_ABOUT_US_CONFIG,
+    contactUsConfig: contactUsConfig || DEFAULT_CONTACT_US_CONFIG,
     flashSaleConfig: flashSaleConfig || defaultFlashSaleConfig,
     topbarConfig: topbarConfig || DEFAULT_TOPBAR_CONFIG,
+    rolePermissions,
   })
 }
 

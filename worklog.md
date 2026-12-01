@@ -1,7 +1,7 @@
 ---
 Task ID: 1
 Agent: Super Z (main)
-Task: Build a Daraz-like e-commerce site with basic features (home page, product add page, user dashboards for admin/customer/retailer, payment gateway)
+Task: Build a ShopZilla-like e-commerce site with basic features (home page, product add page, user dashboards for admin/customer/retailer, payment gateway)
 
 Work Log:
 - Loaded fullstack-dev skill, initialized Next.js 16 project (already scaffolded with shadcn/ui, Prisma, Tailwind 4)
@@ -56,17 +56,17 @@ Stage Summary:
 - Simulated payment gateway supports COD, bKash, Nagad, and Card (with 95% success rate)
 - One-click seed endpoint (`POST /api/seed`) populates the empty database with demo accounts and products
 - Demo accounts:
-  - admin@daraz.local / admin123 (full admin — manage products, orders, users)
-  - retailer@daraz.local / retailer123 (Tech Bazar seller — manage own products, view sales)
-  - customer@daraz.local / customer123 (Rahim Ahmed — shop, cart, checkout, wishlist, orders)
-- All UI components use Tailwind 4 + shadcn/ui, fully responsive, with orange-600 Daraz-style branding
+  - admin@shopzilla.local / admin123 (full admin — manage products, orders, users)
+  - retailer@shopzilla.local / retailer123 (Tech Bazar seller — manage own products, view sales)
+  - customer@shopzilla.local / customer123 (Rahim Ahmed — shop, cart, checkout, wishlist, orders)
+- All UI components use Tailwind 4 + shadcn/ui, fully responsive, with orange-600 ShopZilla-style branding
 - All 4 roles' core flows verified working end-to-end in browser
 - Status: COMPLETE
 
 ---
 Task ID: 2
 Agent: Super Z (main)
-Task: Change color theme from Daraz orange to sky blue + support phone-based account creation (with phone OR email login)
+Task: Change color theme from ShopZilla orange to sky blue + support phone-based account creation (with phone OR email login)
 
 Work Log:
 - Replaced all `orange-*` Tailwind classes with `sky-*` equivalents across 12 source files (header, footer, product-card, auth-modal, all 8 views, page.tsx)
@@ -98,13 +98,13 @@ Work Log:
   - Users table shows `email || '—'` for graceful handling of phone-only accounts
   - Order details panel shows customer's phone + optional email in parentheses
 - Re-seeded database with phone-first demo accounts:
-  - admin: phone `8801700000001` (email `admin@daraz.local`)
-  - retailer: phone `8801700000002` (email `retailer@daraz.local`)
-  - customer: phone `8801700000004` (email `customer@daraz.local`)
+  - admin: phone `8801700000001` (email `admin@shopzilla.local`)
+  - retailer: phone `8801700000002` (email `retailer@shopzilla.local`)
+  - customer: phone `8801700000004` (email `customer@shopzilla.local`)
 - Re-restarted dev server (setsid -f) to pick up new Prisma client runtime types
 - Verified end-to-end with curl:
   - Login by phone `8801700000004` + `customer123` → 200 OK, returns user
-  - Login by email `admin@daraz.local` + `admin123` → 200 OK
+  - Login by email `admin@shopzilla.local` + `admin123` → 200 OK
   - Login by phone with `+880` prefix (`+8801700000004`) → 200 OK (normalized)
   - Register with phone only (no email) → 201 Created, email is null
   - Login with newly registered phone-only account → 200 OK
@@ -118,16 +118,16 @@ Work Log:
   - /home/z/my-project/download/auth-sky-blue.png (auth modal)
 
 Stage Summary:
-- Color theme successfully changed from Daraz orange to sky blue across all UI components
+- Color theme successfully changed from ShopZilla orange to sky blue across all UI components
 - Authentication now supports BOTH phone and email:
   - Register with phone (required) + email (optional) + password + name + role + optional store name
   - Login with either phone OR email — auto-detection based on input format
   - Phone is normalized on both register and login so users can enter with or without +, spaces, dashes
 - Phone is now the primary account identifier; email is supplementary
 - Demo credentials updated (all work via curl-tested):
-  - Phone login: 8801700000001 / admin123 (or admin@daraz.local / admin123)
-  - Phone login: 8801700000002 / retailer123 (or retailer@daraz.local / retailer123)
-  - Phone login: 8801700000004 / customer123 (or customer@daraz.local / customer123)
+  - Phone login: 8801700000001 / admin123 (or admin@shopzilla.local / admin123)
+  - Phone login: 8801700000002 / retailer123 (or retailer@shopzilla.local / retailer123)
+  - Phone login: 8801700000004 / customer123 (or customer@shopzilla.local / customer123)
 - All existing features (cart, checkout, payment gateway, dashboards) remain fully functional with the new theme and auth flow
 
 ---
@@ -205,9 +205,9 @@ Stage Summary:
 - Lint passes clean (0 errors, 0 warnings)
 - Dev server is running; demo passwords have been restored via re-seed
 - Demo accounts (unchanged):
-  - admin@daraz.local / admin123 (or 8801700000001 / admin123)
-  - retailer@daraz.local / retailer123 (or 8801700000002 / retailer123)
-  - customer@daraz.local / customer123 (or 8801700000004 / customer123)
+  - admin@shopzilla.local / admin123 (or 8801700000001 / admin123)
+  - retailer@shopzilla.local / retailer123 (or 8801700000002 / retailer123)
+  - customer@shopzilla.local / customer123 (or 8801700000004 / customer123)
 - In production, you would:
   1. Replace the demo "code returned in JSON" with a real SMS provider (Twilio, Vonage, or a Bangladesh-based bulk SMS API)
   2. Remove `code` from the API response — only deliver via SMS
@@ -235,7 +235,7 @@ Work Log:
 - Restarted dev server (kills cached Prisma client) and re-seeded — all flows still work
 - Verified demo mode still works: `curl -X POST /api/auth/send-otp -d '{"phone":"01712345678","purpose":"REGISTER"}'` returns 200 OK with code in response
 - Created comprehensive developer user manual as .docx using the docx skill:
-  - File: `/home/z/my-project/download/Daraz-Clone-Developer-Manual.docx` (~27 KB)
+  - File: `/home/z/my-project/download/ShopZilla-Clone-Developer-Manual.docx` (~27 KB)
   - 9 chapters, ~30 pages estimated:
     1. Project Overview (what is being built, tech stack, folder structure)
     2. Prerequisites & Installation (Bun, PostgreSQL via 3 options: local/Neon/Supabase, get source, install deps)
@@ -260,17 +260,17 @@ Work Log:
 Stage Summary:
 - Database is now configurable: keep SQLite for dev, switch to PostgreSQL for production by changing 2 env vars (DATABASE_PROVIDER + DATABASE_URL). Schema is identical across both.
 - SMS OTP is fully pluggable: switching providers requires NO code changes — just set SMS_PROVIDER and the corresponding credentials in .env. 5 production providers supported out of the box + demo mode for development.
-- Developer user manual delivered as a Word document at `/home/z/my-project/download/Daraz-Clone-Developer-Manual.docx` — covers everything from "install Bun" to "deploy to production", with copy-paste code snippets, troubleshooting, and the complete API reference.
+- Developer user manual delivered as a Word document at `/home/z/my-project/download/ShopZilla-Clone-Developer-Manual.docx` — covers everything from "install Bun" to "deploy to production", with copy-paste code snippets, troubleshooting, and the complete API reference.
 - All existing features (phone OTP, login with phone or email, forgot password, dashboards, cart, checkout, payment gateway) remain fully functional.
 - Demo accounts unchanged (phone + email both work):
-  - Admin: 8801700000001 / admin123 (or admin@daraz.local)
-  - Retailer: 8801700000002 / retailer123 (or retailer@daraz.local)
-  - Customer: 8801700000004 / customer123 (or customer@daraz.local)
+  - Admin: 8801700000001 / admin123 (or admin@shopzilla.local)
+  - Retailer: 8801700000002 / retailer123 (or retailer@shopzilla.local)
+  - Customer: 8801700000004 / customer123 (or customer@shopzilla.local)
 
 ---
 Task ID: 5
 Agent: Super Z (main)
-Task: (1) Remove hardcoded "Daraz" brand name — make it a single config constant. (2) Add a real image carousel/slider to the home page (replacing the static hero banner).
+Task: (1) Remove hardcoded "ShopZilla" brand name — make it a single config constant. (2) Add a real image carousel/slider to the home page (replacing the static hero banner).
 
 Work Log:
 - Created `src/lib/brand.ts` — a single source of truth for ALL brand identity:
@@ -285,7 +285,7 @@ Work Log:
   - `BRAND.jwtSecretFallback` — fallback if JWT_SECRET env var is missing
   - `BRAND.sms.vonageFrom / sslCompuzFrom / reveSenderId / metechSenderId` — SMS sender defaults
 - Also defined `HERO_SLIDES` array (5 slides) — each with title, subtitle, CTA label, optional search query (used when CTA is clicked), and a Tailwind gradient class for the background
-- Updated all 9 files that referenced "Daraz":
+- Updated all 9 files that referenced "ShopZilla":
   - `src/lib/auth.ts` — uses `BRAND.cookieName` + `BRAND.jwtSecretFallback`
   - `src/lib/otp.ts` — SMS body uses `BRAND.name` ("ShopZilla: Your verification code is...")
   - `src/lib/sms.ts` — All 4 SMS providers (Vonage, SSL COMPUZ, REVE, Metech) use `BRAND.sms.*` defaults
@@ -338,7 +338,7 @@ Agent: Super Z (main)
 Task: Fix "Please login first" error when user is logged in but clicks Add to Cart (stale session state)
 
 Root cause:
-- When I renamed the cookie from `daraz_session` → `shopzilla_session` in task 5, users who had logged in BEFORE the rename still had the OLD `daraz_session` cookie in their browser.
+- When I renamed the cookie from `shopzilla_session` → `shopzilla_session` in task 5, users who had logged in BEFORE the rename still had the OLD `shopzilla_session` cookie in their browser.
 - After they logged in again with the new code, a fresh `shopzilla_session` cookie was set — and everything worked.
 - BUT — if a user had a stale Zustand `user` state from a previous page load AND their browser cookie was deleted/expired/renamed, the Zustand store would still show them as "logged in" (header shows their name), while the API would reject their request with 401 "Please login first".
 - The original `addToCart` code would just toast the error and not recover — leaving the user stuck.
@@ -480,33 +480,33 @@ Work Log:
 - Ran full test suite: `tsc --noEmit` passed (0 errors), `eslint .` passed (0 errors), `next build` passed (23/23 routes compiled)
 
 Stage Summary:
-- Complete Daraz-style product details page and interactive review system implemented and verified.
+- Complete ShopZilla-style product details page and interactive review system implemented and verified.
 
 ---
 Task ID: 11
 Agent: Antigravity
-Task: Implement comprehensive Daraz Seller Center Product Input Form and Product Description system based on daraz product input form.docx
+Task: Implement comprehensive ShopZilla Seller Center Product Input Form and Product Description system based on shopzilla product input form.docx
 
 Work Log:
-- Inspected `download/daraz product input form.docx` and extracted 8 visual mockups covering the Daraz Seller Center Manage Products and Product Input Form
+- Inspected `download/shopzilla product input form.docx` and extracted 8 visual mockups covering the ShopZilla Seller Center Manage Products and Product Input Form
 - Extended database schema in PostgreSQL and `prisma/schema.prisma`:
   - Added `model`, `sku`, `highlights`, `whatsInTheBox`, `warrantyType`, `warrantyPeriod`, `packageWeight`, `packageDimensions`, `videoUrl` fields
   - Executed migration and regenerated Prisma Client v7.10.1
 - Updated API routes:
-  - `POST /api/products` and `PUT /api/products/[id]` to store and update all Daraz-specific attributes
-- Created `src/components/ecommerce/daraz-product-form.tsx`:
+  - `POST /api/products` and `PUT /api/products/[id]` to store and update all ShopZilla-specific attributes
+- Created `src/components/ecommerce/shopzilla-product-form.tsx`:
   - Section 1 (Basic Information): Multilingual product title with recall hint, category selector, multi-image upload dropzone with auto-generator, white-background promotion image with guidelines popup, video options (YouTube / MP4)
   - Section 2 (Product Specification): Real-time fill rate progress indicator (0-100%), brand, model, main material, recommended age/gender, features/trend
   - Section 3 (Price, Stock & Variants): Variant builder (color family / size tags), price & stock table (Price ৳, Special Price, Stock, Seller SKU, Free items, active toggle switch), flash sale & featured campaign toggles
   - Section 4 (Product Description): Main description rich formatting toolbar (bold, italic, bullet/number list, insert image, preview toggle), interactive bullet highlights builder with language badge, what's in the box input
   - Section 5 (Shipping & Warranty): Package weight (kg), dimensions (L x W x H in cm), dangerous goods selector, warranty type & period, warranty policy, return policy
-  - Sticky bottom action bar with Daraz orange Submit button (`bg-[#f85606]`), Cancel, and Quality Score indicator
-- Connected `DarazProductForm` to `src/components/views/dashboard-view.tsx` for Admin and Seller dashboards
+  - Sticky bottom action bar with ShopZilla orange Submit button (`bg-[#f85606]`), Cancel, and Quality Score indicator
+- Connected `ShopZillaProductForm` to `src/components/views/dashboard-view.tsx` for Admin and Seller dashboards
 - Enhanced `src/components/views/product-detail-view.tsx` to render dynamic highlights, specifications table, and box contents
 - Ran full verification: `tsc --noEmit` (0 errors), `next build` (23/23 routes generated)
 
 Stage Summary:
-- Complete Daraz Seller Center Product Input Form and dynamic Product Details system implemented and verified.
+- Complete ShopZilla Seller Center Product Input Form and dynamic Product Details system implemented and verified.
 
 ---
 Task ID: 12
@@ -526,7 +526,7 @@ Work Log:
 ---
 Task ID: 13
 Agent: Antigravity
-Task: Fix product input page issues (image upload, per-product return policy persistence, navigation tabs, remove fill rate & Daraz branding, enforce sky blue theme)
+Task: Fix product input page issues (image upload, per-product return policy persistence, navigation tabs, remove fill rate & ShopZilla branding, enforce sky blue theme)
 
 Work Log:
 - Added `returnPolicy` field to Prisma schema `Product` model, synchronized with PostgreSQL database (`prisma db push`), and generated client (`prisma generate`)
@@ -534,9 +534,9 @@ Work Log:
 - Fixed `src/components/views/product-detail-view.tsx` to dynamically render `{product.returnPolicy || '14 days easy return'}` instead of hardcoded text
 - Added `returnPolicy` to `ProductFE` TypeScript interface in `src/components/ecommerce/product-card.tsx`
 - Created `/api/upload` endpoint for image uploads with validation (max 6MB, JPG/PNG/WebP/GIF) and automatic fallback to browser `FileReader` (Data URL)
-- Wired file input (`<input type="file" multiple ... />`) to the "Add Image" tile in `src/components/ecommerce/daraz-product-form.tsx`
+- Wired file input (`<input type="file" multiple ... />`) to the "Add Image" tile in `src/components/ecommerce/shopzilla-product-form.tsx`
 - Added `scrollToSection` helper to enable direct smooth navigation when clicking tab nodes (1. Basic Information, 2. Specification, 3. Price, Stock & Variants, 4. Description, 5. Shipping & Warranty)
-- Removed "Daraz Seller Center" badge and all "Fill Rate" / "Product Quality Score" indicators from the form
+- Removed "ShopZilla Seller Center" badge and all "Fill Rate" / "Product Quality Score" indicators from the form
 ---
 Task ID: 14
 Agent: Antigravity
@@ -660,7 +660,7 @@ Work Log:
     - Product and sub-category count indicators
     - Add/Edit modal dialog with interactive icon/emoji selector and real-time live preview
     - Delete button with confirmation and validation
-  - Added instant "+ Add New Category" quick modal in `src/components/ecommerce/daraz-product-form.tsx`:
+  - Added instant "+ Add New Category" quick modal in `src/components/ecommerce/shopzilla-product-form.tsx`:
     - Allows admins/sellers to create and immediately select a new category without leaving product creation
   - Verified:
     - `bun x tsc --noEmit`: 0 errors
@@ -731,7 +731,7 @@ Work Log:
   - Verified:
     - `bun x tsc --noEmit`: 0 errors
     - `bun run build`: 25/25 routes compiled cleanly into standalone bundle
-- Redesigned Homepage & Header to Daraz-style Centered 6-Column Layout:
+- Redesigned Homepage & Header to ShopZilla-style Centered 6-Column Layout:
   - Header Redesign (`src/components/ecommerce/header.tsx`):
     - Aligned entire header to `max-w-[1200px] mx-auto`
     - Perfectly centered search bar (`max-w-2xl mx-auto flex-1`) with sky-blue border, light background, search icon button
@@ -977,7 +977,7 @@ Work Log:
 - Updated `src/components/views/dashboard-view.tsx`:
   - Clicking "Add New Product" or "Edit Product" seamlessly switches into the dedicated full-screen Product Input Page.
   - Clicking "Discard" or saving returns directly to the products list with instant data refresh.
-  - Removed old `<DarazProductForm>` modal dialog.
+  - Removed old `<ShopZillaProductForm>` modal dialog.
 - Integrated into SPA router:
   - Added `{ name: 'product-form'; productId?: string }` to `View` union in `src/lib/store.ts`.
   - Added route rendering in `src/app/page.tsx`.

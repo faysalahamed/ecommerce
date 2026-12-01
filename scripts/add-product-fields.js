@@ -1,5 +1,5 @@
 const { Client } = require('pg');
-const client = new Client({ connectionString: 'postgresql://daraz_user:change_me_in_prod@localhost:5432/daraz?schema=public' });
+const client = new Client({ connectionString: process.env.DATABASE_URL || 'postgresql://shopzilla_user:change_me_in_prod@localhost:5432/shopzilla?schema=public' });
 
 async function main() {
   await client.connect();

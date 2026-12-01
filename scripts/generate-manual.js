@@ -1,4 +1,4 @@
-// Generates the Daraz Clone developer user manual as a .docx file.
+// Generates the ShopZilla developer user manual as a .docx file.
 // Run with: node /home/z/my-project/scripts/generate-manual.js
 //   (or: bun run /home/z/my-project/scripts/generate-manual.js)
 
@@ -441,10 +441,10 @@ function simpleTable(headers, rows) {
 }
 
 // ============================================================================
-// CONTENT — Daraz Clone Developer Manual
+// CONTENT — ShopZilla Developer Manual
 // ============================================================================
 const coverConfig = {
-  title: 'Daraz Clone — Developer Setup & Installation Manual',
+  title: 'ShopZilla — Developer Setup & Installation Manual',
   subtitle: 'Comprehensive setup guide for Next.js, PostgreSQL, Prisma, SMS OTP integration, and deployment',
   englishLabel: 'DEVELOPER MANUAL',
   metaLines: [
@@ -452,7 +452,7 @@ const coverConfig = {
     'Version: 1.0',
     'Date: 2026',
   ],
-  footerLeft: 'Daraz Clone Project',
+  footerLeft: 'ShopZilla Project',
   footerRight: 'Confidential — Developer Use',
   palette: {
     bg: c(P.surface),
@@ -467,10 +467,10 @@ const coverConfig = {
 const body1 = [
   // ---- Chapter 1: Project Overview ----
   h1('1. Project Overview'),
-  body('This manual walks you through setting up the Daraz-style e-commerce application from scratch — installing dependencies, configuring the database (with focus on PostgreSQL), wiring up SMS OTP providers, and seeding demo data so you can start development immediately. Every code snippet is copy-paste ready.'),
+  body('This manual walks you through setting up the modern e-commerce application from scratch — installing dependencies, configuring the database (with focus on PostgreSQL), wiring up SMS OTP providers, and seeding demo data so you can start development immediately. Every code snippet is copy-paste ready.'),
 
   h2('1.1 What Is Being Built'),
-  body('The application is a full-stack e-commerce marketplace inspired by daraz.com.bd. It supports three user roles (Admin, Retailer, Customer), phone-based authentication with SMS OTP verification, product catalog with categories and flash sales, shopping cart, checkout with multiple payment methods (Cash on Delivery, bKash, Nagad, Card), role-based dashboards, and a one-click demo-data seeder. The UI is built with a sky-blue theme matching the Daraz visual language.'),
+  body('The application is a full-stack e-commerce marketplace inspired by ShopZilla. It supports three user roles (Admin, Retailer, Customer), phone-based authentication with SMS OTP verification, product catalog with categories and flash sales, shopping cart, checkout with multiple payment methods (Cash on Delivery, bKash, Nagad, Card), role-based dashboards, and a one-click demo-data seeder. The UI is built with a sky-blue theme matching the visual language.'),
 
   h2('1.2 Tech Stack'),
   simpleTable(
@@ -556,16 +556,16 @@ const body1 = [
     'sudo -u postgres psql',
     '',
     '-- Inside the psql shell:',
-    "CREATE USER daraz_user WITH PASSWORD 'change_me_in_prod';",
-    'CREATE DATABASE daraz OWNER daraz_user;',
-    'GRANT ALL PRIVILEGES ON DATABASE daraz TO daraz_user;',
+    "CREATE USER shopzilla_user WITH PASSWORD 'change_me_in_prod';",
+    'CREATE DATABASE shopzilla OWNER shopzilla_user;',
+    'GRANT ALL PRIVILEGES ON DATABASE shopzilla TO shopzilla_user;',
     '\\q',
   ]),
-  numbered('Your local connection string becomes: postgresql://daraz_user:change_me_in_prod@localhost:5432/daraz?schema=public', 'num1'),
+  numbered('Your local connection string becomes: postgresql://shopzilla_user:change_me_in_prod@localhost:5432/shopzilla?schema=public', 'num1'),
 
   h3('Option B — Neon (free managed PostgreSQL, fastest setup)'),
   numbered('Go to https://neon.tech and sign up with GitHub — free tier gives 0.5 GB which is plenty for development.', 'num2'),
-  numbered('Create a new project, copy the connection string. It looks like postgresql://daraz:password@ep-xxx-pooler.region.aws.neon.tech/daraz?schema=public&sslmode=require.', 'num2'),
+  numbered('Create a new project, copy the connection string. It looks like postgresql://shopzilla:password@ep-xxx-pooler.region.aws.neon.tech/shopzilla?schema=public&sslmode=require.', 'num2'),
   numbered('Note the sslmode=require — Neon requires SSL. The Prisma client handles this automatically when the URL contains it.', 'num2'),
 
   h3('Option C — Supabase (free, with extra features)'),
@@ -618,13 +618,13 @@ const body1 = [
   h3('Example — Local PostgreSQL'),
   code([
     'DATABASE_PROVIDER=postgresql',
-    'DATABASE_URL=postgresql://daraz_user:change_me_in_prod@localhost:5432/daraz?schema=public',
+    'DATABASE_URL=postgresql://shopzilla_user:change_me_in_prod@localhost:5432/shopzilla?schema=public',
   ]),
 
   h3('Example — Neon (managed PostgreSQL, free tier)'),
   code([
     'DATABASE_PROVIDER=postgresql',
-    'DATABASE_URL=postgresql://daraz:password@ep-cool-name-pooler.ap-southeast-1.aws.neon.tech/daraz?schema=public&sslmode=require',
+    'DATABASE_URL=postgresql://shopzilla:password@ep-cool-name-pooler.ap-southeast-1.aws.neon.tech/shopzilla?schema=public&sslmode=require',
   ]),
 
   h3('Example — Supabase'),
@@ -707,7 +707,7 @@ const body1 = [
   h2('4.4 Inspecting the Database'),
   body('For local PostgreSQL, the easiest way to inspect tables is via psql:'),
   code([
-    'psql postgresql://daraz_user:change_me_in_prod@localhost:5432/daraz',
+    'psql postgresql://shopzilla_user:change_me_in_prod@localhost:5432/shopzilla',
     '',
     '-- Inside psql:',
     '\\dt                          # list all tables',
@@ -753,7 +753,7 @@ const body1 = [
     'SMS_PROVIDER=vonage',
     'VONAGE_API_KEY=xxxxxxxx',
     'VONAGE_API_SECRET=xxxxxxxx',
-    'VONAGE_FROM=Daraz       # alphanumeric sender ID (max 11 chars)',
+    'VONAGE_FROM=ShopZilla       # alphanumeric sender ID (max 11 chars)',
   ]),
 
   h3('For production in Bangladesh — SSL COMPUZ'),
@@ -762,8 +762,8 @@ const body1 = [
     '# .env',
     'SMS_PROVIDER=sslcompuz',
     'SSL_COMPUZ_API_KEY=xxxxxxxx',
-    'SSL_COMPUZ_SID=xxxxxxxx           # your sender ID, e.g. DarazBD',
-    'SSL_COMPUZ_FROM=DarazBD',
+    'SSL_COMPUZ_SID=xxxxxxxx           # your sender ID, e.g. ShopZillaBD',
+    'SSL_COMPUZ_FROM=ShopZillaBD',
   ]),
   body('Note: the exact API endpoint URL and payload shape varies slightly across SSL COMPUZ product tiers (Bulk SMS Pro, Mask SMS, etc.). Confirm with your SSL COMPUZ account manager and update the sendViaSslCompuz function in src/lib/sms.ts if needed.'),
 
@@ -772,7 +772,7 @@ const body1 = [
     '# .env',
     'SMS_PROVIDER=reve',
     'REVE_API_KEY=xxxxxxxx',
-    'REVE_SENDER_ID=Daraz',
+    'REVE_SENDER_ID=ShopZilla',
   ]),
 
   h3('For production in Bangladesh — Metech SMS'),
@@ -780,7 +780,7 @@ const body1 = [
     '# .env',
     'SMS_PROVIDER=metech',
     'METECH_API_KEY=xxxxxxxx',
-    'METECH_SENDER_ID=Daraz',
+    'METECH_SENDER_ID=ShopZilla',
   ]),
 
   h2('5.4 Adding a New SMS Provider'),
@@ -806,13 +806,13 @@ const body1 = [
     '# 3. Forgot password — sends OTP to the phone associated with the account',
     'curl -X POST http://localhost:3000/api/auth/forgot-password \\',
     '  -H "Content-Type: application/json" \\',
-    '  -d \'{"phoneOrEmail":"customer@daraz.local"}\'',
+    '  -d \'{"phoneOrEmail":"customer@shopzilla.local"}\'',
   ]),
   body('In production mode, the response will NOT include the code — you must check the actual phone for the SMS. In demo mode, the code is returned in the JSON response and shown via a toast notification in the UI.'),
 
   h2('5.6 SMS Message Format'),
   body('The SMS body sent by the application looks like this:'),
-  code('Daraz Clone: Your verification code is 422133. It expires in 5 minutes. Do not share this code with anyone.'),
+  code('ShopZilla: Your verification code is 422133. It expires in 5 minutes. Do not share this code with anyone.'),
   body('To customize the message, edit the smsBody template in src/lib/otp.ts (the sendOtp function). Keep the message under 160 characters to fit in a single SMS segment.'),
 
   // ---- Chapter 6: Running the App ----
@@ -836,10 +836,10 @@ const body1 = [
   simpleTable(
     ['Role', 'Phone (login)', 'Email (also login)', 'Password'],
     [
-      ['Admin', '8801700000001', 'admin@daraz.local', 'admin123'],
-      ['Retailer (Tech Bazar)', '8801700000002', 'retailer@daraz.local', 'retailer123'],
-      ['Retailer (Fashion Hub)', '8801700000003', 'fashion@daraz.local', 'retailer123'],
-      ['Customer', '8801700000004', 'customer@daraz.local', 'customer123'],
+      ['Admin', '8801700000001', 'admin@shopzilla.local', 'admin123'],
+      ['Retailer (Tech Bazar)', '8801700000002', 'retailer@shopzilla.local', 'retailer123'],
+      ['Retailer (Fashion Hub)', '8801700000003', 'fashion@shopzilla.local', 'retailer123'],
+      ['Customer', '8801700000004', 'customer@shopzilla.local', 'customer123'],
     ]
   ),
   body('You can enter the phone number with or without the +88 prefix — the backend normalizes the input. Both "8801700000004" and "+8801700000004" log you in as the customer.'),
@@ -955,8 +955,8 @@ const numberingConfig = {
 // DOCUMENT ASSEMBLY
 // ============================================================================
 const doc = new Document({
-  creator: 'Daraz Clone Developer Manual',
-  title: 'Daraz Clone — Developer Setup & Installation Manual',
+  creator: 'ShopZilla Developer Manual',
+  title: 'ShopZilla — Developer Setup & Installation Manual',
   description: 'Comprehensive setup guide for Next.js, PostgreSQL, Prisma, SMS OTP integration',
   numbering: numberingConfig,
   styles: {
@@ -991,7 +991,7 @@ const doc = new Document({
           children: [new Paragraph({
             alignment: AlignmentType.RIGHT,
             children: [new TextRun({
-              text: 'Daraz Clone — Developer Manual',
+              text: 'ShopZilla — Developer Manual',
               size: 18, color: c(P.secondary), font: { ascii: 'Calibri' },
             })],
           })],
@@ -1015,7 +1015,7 @@ const doc = new Document({
   ],
 })
 
-const OUT = '/home/z/my-project/download/Daraz-Clone-Developer-Manual.docx'
+const OUT = '/home/z/my-project/download/ShopZilla-Developer-Manual.docx'
 Packer.toBuffer(doc).then((buf) => {
   fs.writeFileSync(OUT, buf)
   console.log(`✓ Manual generated: ${OUT}`)

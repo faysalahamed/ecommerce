@@ -23,20 +23,59 @@ export function Footer({ categories }: { categories: { id: string; name: string;
         <div>
           <h4 className="text-white font-semibold mb-3">Customer Care</h4>
           <ul className="space-y-2 text-sm">
-            <li className="hover:text-sky-400 cursor-pointer">Help Center</li>
-            <li className="hover:text-sky-400 cursor-pointer">How to Buy</li>
-            <li className="hover:text-sky-400 cursor-pointer">Returns & Refunds</li>
-            <li className="hover:text-sky-400 cursor-pointer">Contact Us</li>
-            <li className="hover:text-sky-400 cursor-pointer">Warranty Policy</li>
+            <li
+              onClick={() => useStore.getState().setHelpModalOpen(true)}
+              className="hover:text-sky-400 cursor-pointer"
+            >
+              Help Center &amp; FAQs
+            </li>
+            <li
+              onClick={() => navigate({ name: 'about' })}
+              className="hover:text-sky-400 cursor-pointer"
+            >
+              About {BRAND.name}
+            </li>
+            <li
+              onClick={() => navigate({ name: 'contact' })}
+              className="hover:text-sky-400 cursor-pointer"
+            >
+              Contact Us
+            </li>
+            <li
+              onClick={() => useStore.getState().setTrackOrderModalOpen(true)}
+              className="hover:text-sky-400 cursor-pointer"
+            >
+              Track My Order
+            </li>
+            <li
+              onClick={() => useStore.getState().setHelpModalOpen(true)}
+              className="hover:text-sky-400 cursor-pointer"
+            >
+              Returns &amp; Refunds Policy
+            </li>
           </ul>
         </div>
         <div>
           <h4 className="text-white font-semibold mb-3">Earn With {BRAND.name}</h4>
           <ul className="space-y-2 text-sm">
-            <li className="hover:text-sky-400 cursor-pointer">Become a Seller</li>
-            <li className="hover:text-sky-400 cursor-pointer">{BRAND.name} University</li>
-            <li className="hover:text-sky-400 cursor-pointer">Affiliate Program</li>
-            <li className="hover:text-sky-400 cursor-pointer">Service Center</li>
+            <li
+              onClick={() => navigate({ name: 'register' })}
+              className="hover:text-sky-400 cursor-pointer"
+            >
+              Become a Verified Seller
+            </li>
+            <li
+              onClick={() => navigate({ name: 'contact' })}
+              className="hover:text-sky-400 cursor-pointer"
+            >
+              Merchant &amp; Affiliate Support
+            </li>
+            <li
+              onClick={() => navigate({ name: 'about' })}
+              className="hover:text-sky-400 cursor-pointer"
+            >
+              Nationwide Delivery Network
+            </li>
           </ul>
         </div>
         <div>

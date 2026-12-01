@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client'
 import { db } from '@/lib/db'
 import { getSession } from '@/lib/auth'
 import { UpdateProductSchema, toProductDTO } from '@/lib/dto'
+import { calculateSellerMetrics } from '@/lib/seller-metrics'
 import {
   successResponse,
   errorResponse,
@@ -24,8 +25,8 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string
     })
     if (!product) return errorResponse('Product not found', 404)
 
-    // Launch related products & reviews in parallel (saves ~50-150ms)
-    const [related, reviews] = await Promise.all([
+    // Launch related products, reviews, and real seller metrics in parallel
+    const [related, reviews, sellerMetrics] = await Promise.all([
       db.product.findMany({
         where: { categoryId: product.categoryId, id: { not: product.id }, status: 'ACTIVE' },
         take: 6,
@@ -39,11 +40,13 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string
         include: { user: { select: { name: true } } },
         orderBy: { createdAt: 'desc' },
       }),
+      calculateSellerMetrics(product.retailerId),
     ])
 
     return successResponse({
       product: {
         ...toProductDTO(product),
+        sellerMetrics,
         reviews: reviews.map((r) => ({
           id: r.id,
           rating: r.rating,
@@ -80,12 +83,40 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
     }
 
     const input = validation.data
+
+    const effectivePrice = input.price !== undefined ? input.price : existing.price
+    const effectivePurchasePrice =
+      input.purchasePrice !== undefined ? input.purchasePrice : existing.purchasePrice
+    const effectiveAllowLossSale =
+      input.allowLossSale !== undefined ? input.allowLossSale : existing.allowLossSale
+
+    if (
+      effectivePurchasePrice !== null &&
+      effectivePurchasePrice !== undefined &&
+      effectivePrice < effectivePurchasePrice &&
+      !effectiveAllowLossSale
+    ) {
+      return errorResponse(
+        `Sales price (৳${effectivePrice}) cannot be less than purchase value (৳${effectivePurchasePrice}) unless 'Allow Sale Below Purchase Value' is enabled.`,
+        400
+      )
+    }
+
     const updates: Prisma.ProductUpdateInput = {}
 
     if (input.name !== undefined) updates.name = input.name
     if (input.description !== undefined) updates.description = input.description
     if (input.price !== undefined) updates.price = input.price
     if (input.comparePrice !== undefined) updates.comparePrice = input.comparePrice
+    if (input.purchasePrice !== undefined) updates.purchasePrice = input.purchasePrice
+    if (input.allowLossSale !== undefined) updates.allowLossSale = input.allowLossSale
+    if (input.options !== undefined) {
+      updates.options = input.options
+        ? typeof input.options === 'string'
+          ? input.options
+          : JSON.stringify(input.options)
+        : null
+    }
     if (input.stock !== undefined) updates.stock = input.stock
     if (input.brand !== undefined) updates.brand = input.brand
     if (input.model !== undefined) updates.model = input.model

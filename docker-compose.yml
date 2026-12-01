@@ -21,9 +21,9 @@ services:
     ports:
       - "3000:3000"
     environment:
-      - DATABASE_URL=postgresql://daraz_user:change_me_in_prod@postgres:5432/daraz?schema=public
+      - DATABASE_URL=postgresql://shopzilla_user:change_me_in_prod@postgres:5432/shopzilla?schema=public
       - NODE_ENV=production
-      - JWT_SECRET=daraz-clone-dev-secret-change-in-production-2024-a8f3c2e9b1d4
+      - JWT_SECRET=shopzilla-dev-secret-change-in-production-2024-a8f3c2e9b1d4
       - SMS_PROVIDER=demo
     depends_on:
       - postgres

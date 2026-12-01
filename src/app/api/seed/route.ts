@@ -107,8 +107,20 @@ export async function POST(req: NextRequest) {
 
     const [electronics, fashion, home, smartphones, beauty, sports, groceries, books] = cats
 
-    // Image URL generator — using picsum.photos for placeholder product images
-    const img = (seed: number) => `https://picsum.photos/seed/${BRAND.name.toLowerCase().replace(/[^a-z]/g, '')}${seed}/600/600`
+    // Image URL generator — using curated high-speed Unsplash images
+    const img = (seed: number) => {
+      const unsplashPool = [
+        'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800&auto=format&fit=crop&q=80',
+        'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=800&auto=format&fit=crop&q=80',
+        'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800&auto=format&fit=crop&q=80',
+        'https://images.unsplash.com/photo-1527864550417-7fd91fc51a46?w=800&auto=format&fit=crop&q=80',
+        'https://images.unsplash.com/photo-1587829741301-dc798b83add3?w=800&auto=format&fit=crop&q=80',
+        'https://images.unsplash.com/photo-1596755094514-f87e34085b2c?w=800&auto=format&fit=crop&q=80',
+        'https://images.unsplash.com/photo-1584917865442-de89df76afd3?w=800&auto=format&fit=crop&q=80',
+        'https://images.unsplash.com/photo-1583863788434-e58a36330cf0?w=800&auto=format&fit=crop&q=80',
+      ]
+      return unsplashPool[seed % unsplashPool.length]
+    }
 
     // Create products
     const products = [

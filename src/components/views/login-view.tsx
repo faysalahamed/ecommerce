@@ -29,6 +29,7 @@ import {
   BadgePercent,
   Star,
   Check,
+  Share2,
 } from 'lucide-react'
 
 export type AuthMode = 'login' | 'register' | 'forgot'
@@ -61,8 +62,17 @@ export function LoginView({ initialMode = 'login', onSuccess, isModal = false }:
   const [regPassword, setRegPassword] = useState('')
   const [regRole, setRegRole] = useState<'CUSTOMER' | 'RETAILER'>('CUSTOMER')
   const [regStoreName, setRegStoreName] = useState('')
+  const [regReferralCode, setRegReferralCode] = useState('')
   const [regOtp, setRegOtp] = useState('')
   const [regCooldown, setRegCooldown] = useState(0)
+
+  // Initialize referral code from localStorage or URL if present
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const storedRef = localStorage.getItem('affiliate_ref') || ''
+      if (storedRef) setRegReferralCode(storedRef)
+    }
+  }, [])
 
   // Forgot Password state
   const [fpStep, setFpStep] = useState<1 | 2 | 3>(1)
@@ -230,6 +240,8 @@ export function LoginView({ initialMode = 'login', onSuccess, isModal = false }:
   const registerDirect = async () => {
     setLoading(true)
     try {
+      const storedRef = typeof window !== 'undefined' ? localStorage.getItem('affiliate_ref') : null
+      const effectiveRef = regReferralCode.trim() || storedRef || undefined
       const res = await fetch('/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -240,6 +252,7 @@ export function LoginView({ initialMode = 'login', onSuccess, isModal = false }:
           password: regPassword,
           role: regRole,
           storeName: regStoreName.trim() || undefined,
+          referralCode: effectiveRef,
         }),
       })
       const data = await res.json()
@@ -294,6 +307,8 @@ export function LoginView({ initialMode = 'login', onSuccess, isModal = false }:
       }
 
       // 2. Create account
+      const storedRef = typeof window !== 'undefined' ? localStorage.getItem('affiliate_ref') : null
+      const effectiveRef = regReferralCode.trim() || storedRef || undefined
       const res = await fetch('/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -304,6 +319,7 @@ export function LoginView({ initialMode = 'login', onSuccess, isModal = false }:
           password: regPassword,
           role: regRole,
           storeName: regStoreName.trim() || undefined,
+          referralCode: effectiveRef,
           otpVerified: true,
         }),
       })
@@ -416,14 +432,14 @@ export function LoginView({ initialMode = 'login', onSuccess, isModal = false }:
   }
 
   return (
-    <div className={`w-full ${isModal ? 'p-0' : 'min-h-[calc(100vh-140px)] py-6 sm:py-10 flex items-center justify-center bg-[#F8FAFC]'}`}>
-      <div className={`w-full max-w-5xl mx-auto ${isModal ? '' : 'px-3 sm:px-6'}`}>
-        <div className="bg-white rounded-3xl shadow-xl border border-[#E2E8F0] overflow-hidden grid grid-cols-1 lg:grid-cols-12 min-h-[640px]">
+    <div className={`w-full ${isModal ? 'p-0' : 'min-h-[calc(100vh-140px)] py-2 sm:py-4 flex items-center justify-center bg-[#F8FAFC]'}`}>
+      <div className={`w-full max-w-4xl mx-auto ${isModal ? '' : 'px-3 sm:px-4'}`}>
+        <div className="bg-white rounded-2xl shadow-xl border border-[#E2E8F0] overflow-hidden grid grid-cols-1 lg:grid-cols-12 max-h-[min(88vh,620px)]">
 
           {/* ========================================================================= */}
           {/* LEFT PROMOTIONAL SECTION: SKY BLUE BRANDED E-COMMERCE SHOWCASE (Desktop)  */}
           {/* ========================================================================= */}
-          <div className="hidden lg:flex lg:col-span-5 bg-gradient-to-br from-[#075985] via-[#0284C7] to-[#38BDF8] p-8 sm:p-10 text-white flex-col justify-between relative overflow-hidden select-none">
+          <div className="hidden lg:flex lg:col-span-5 bg-gradient-to-br from-[#075985] via-[#0284C7] to-[#38BDF8] p-5 sm:p-6 lg:p-7 text-white flex-col justify-between relative overflow-y-auto max-h-[min(88vh,620px)] select-none">
             {/* Background Decorative Circles & Lighting */}
             <div className="absolute -top-24 -left-24 w-80 h-80 rounded-full bg-white/10 blur-3xl pointer-events-none" />
             <div className="absolute -bottom-24 -right-24 w-80 h-80 rounded-full bg-[#38BDF8]/30 blur-3xl pointer-events-none" />
@@ -436,105 +452,105 @@ export function LoginView({ initialMode = 'login', onSuccess, isModal = false }:
                 onClick={() => navigate({ name: 'home' })}
                 className="flex items-center gap-2 group text-left"
               >
-                <div className="bg-white text-[#0284C7] px-3.5 py-1.5 rounded-xl text-xl font-black tracking-tight shadow-md group-hover:scale-105 transition-transform">
+                <div className="bg-white text-[#0284C7] px-3 py-1 rounded-xl text-lg font-black tracking-tight shadow-md group-hover:scale-105 transition-transform">
                   {BRAND.name}
                 </div>
               </button>
-              <span className="text-[11px] font-bold uppercase tracking-wider bg-white/20 backdrop-blur-md px-3 py-1 rounded-full text-sky-100 flex items-center gap-1">
-                <Sparkles className="h-3 w-3 text-sky-200" /> Premium Shopping
+              <span className="text-[10px] font-bold uppercase tracking-wider bg-white/20 backdrop-blur-md px-2.5 py-1 rounded-full text-sky-100 flex items-center gap-1">
+                <Sparkles className="h-3 w-3 text-sky-200" /> Sky Blue Store
               </span>
             </div>
 
             {/* Center Dynamic Illustration & Value Card Showcase */}
-            <div className="relative z-10 my-8 space-y-6">
+            <div className="relative z-10 my-3 space-y-3">
               {/* E-commerce Visual Composition */}
-              <div className="relative w-full aspect-[4/3] max-w-sm mx-auto flex items-center justify-center">
+              <div className="relative w-full max-w-xs mx-auto py-2 flex items-center justify-center">
                 {/* Central Glowing Shopping Card */}
-                <div className="w-56 h-40 bg-white/15 backdrop-blur-md rounded-2xl border border-white/30 p-4 shadow-2xl flex flex-col justify-between transform -rotate-2 hover:rotate-0 transition-transform duration-300">
+                <div className="w-48 h-28 bg-white/15 backdrop-blur-md rounded-2xl border border-white/30 p-3 shadow-xl flex flex-col justify-between transform -rotate-2 hover:rotate-0 transition-transform duration-300">
                   <div className="flex items-center justify-between">
-                    <div className="w-9 h-9 rounded-xl bg-white text-[#0284C7] flex items-center justify-center shadow-sm">
-                      <ShoppingBag className="h-5 w-5" />
+                    <div className="w-7 h-7 rounded-lg bg-white text-[#0284C7] flex items-center justify-center shadow-xs">
+                      <ShoppingBag className="h-4 w-4" />
                     </div>
-                    <span className="text-[10px] font-bold bg-white/25 px-2 py-0.5 rounded-full text-white">
+                    <span className="text-[9px] font-bold bg-white/25 px-2 py-0.5 rounded-full text-white">
                       Top Verified
                     </span>
                   </div>
                   <div>
-                    <div className="text-xs text-sky-100 font-medium">Flash Deals &amp; Lifestyle</div>
-                    <div className="text-base font-black text-white mt-0.5">Up to 70% OFF</div>
+                    <div className="text-[11px] text-sky-100 font-medium">Flash Deals &amp; Lifestyle</div>
+                    <div className="text-sm font-black text-white mt-0.5">Up to 70% OFF</div>
                   </div>
                 </div>
 
                 {/* Floating Gadget & Fashion Badge Top-Right */}
-                <div className="absolute -top-3 right-2 bg-white text-[#1E293B] px-3.5 py-2 rounded-2xl shadow-xl flex items-center gap-2 transform rotate-3 hover:scale-105 transition">
-                  <div className="w-7 h-7 rounded-lg bg-[#F0F9FF] text-[#0284C7] flex items-center justify-center font-bold text-xs">
+                <div className="absolute top-0 right-1 bg-white text-[#1E293B] px-2.5 py-1.5 rounded-xl shadow-lg flex items-center gap-1.5 transform rotate-3 hover:scale-105 transition">
+                  <div className="w-5 h-5 rounded-md bg-[#F0F9FF] text-[#0284C7] flex items-center justify-center font-bold text-[10px]">
                     🎧
                   </div>
                   <div>
-                    <div className="text-[11px] font-bold leading-none">Smart Electronics</div>
-                    <div className="text-[9px] text-[#64748B] font-medium mt-0.5">100% Genuine</div>
+                    <div className="text-[10px] font-bold leading-none">Electronics</div>
+                    <div className="text-[8px] text-[#64748B] font-medium">100% Genuine</div>
                   </div>
                 </div>
 
                 {/* Floating Rating Badge Bottom-Left */}
-                <div className="absolute -bottom-2 left-2 bg-white text-[#1E293B] px-3.5 py-2 rounded-2xl shadow-xl flex items-center gap-2 transform -rotate-3 hover:scale-105 transition">
-                  <div className="w-7 h-7 rounded-lg bg-amber-50 text-amber-500 flex items-center justify-center font-bold text-xs">
-                    <Star className="h-4 w-4 fill-amber-400" />
+                <div className="absolute bottom-0 left-1 bg-white text-[#1E293B] px-2.5 py-1.5 rounded-xl shadow-lg flex items-center gap-1.5 transform -rotate-3 hover:scale-105 transition">
+                  <div className="w-5 h-5 rounded-md bg-amber-50 text-amber-500 flex items-center justify-center font-bold text-[10px]">
+                    <Star className="h-3 w-3 fill-amber-400" />
                   </div>
                   <div>
-                    <div className="text-[11px] font-bold leading-none">4.9 / 5 Rating</div>
-                    <div className="text-[9px] text-[#64748B] font-medium mt-0.5">50,000+ Happy Shoppers</div>
+                    <div className="text-[10px] font-bold leading-none">4.9 / 5 Rating</div>
+                    <div className="text-[8px] text-[#64748B] font-medium">50k+ Shoppers</div>
                   </div>
                 </div>
               </div>
 
               {/* Headline & Subtitle */}
-              <div className="space-y-2 text-center sm:text-left">
-                <h2 className="text-2xl sm:text-3xl font-black text-white leading-tight">
+              <div className="space-y-1 text-center sm:text-left">
+                <h2 className="text-xl sm:text-2xl font-black text-white leading-snug">
                   Everything You Love,<br />All in One Place
                 </h2>
-                <p className="text-xs sm:text-sm text-sky-100 leading-relaxed font-normal">
-                  Discover amazing products and enjoy a smarter shopping experience with authentic brands and verified sellers.
+                <p className="text-xs text-sky-100 leading-normal font-normal">
+                  Discover amazing products and enjoy a smarter shopping experience.
                 </p>
               </div>
 
               {/* 3 Core Highlights */}
-              <div className="space-y-2.5 pt-2">
-                <div className="flex items-center gap-3 bg-white/10 backdrop-blur-xs px-3.5 py-2.5 rounded-xl border border-white/15">
-                  <div className="w-7 h-7 rounded-lg bg-white/20 flex items-center justify-center shrink-0">
-                    <Tag className="h-4 w-4 text-sky-200" />
+              <div className="space-y-1.5 pt-1">
+                <div className="flex items-center gap-2.5 bg-white/10 backdrop-blur-xs px-3 py-1.5 rounded-xl border border-white/15">
+                  <div className="w-6 h-6 rounded-md bg-white/20 flex items-center justify-center shrink-0">
+                    <Tag className="h-3.5 w-3.5 text-sky-200" />
                   </div>
-                  <div className="text-xs">
+                  <div className="text-[11px]">
                     <span className="font-bold text-white">Exclusive Deals:</span>{' '}
-                    <span className="text-sky-100">Special seasonal vouchers &amp; flash price drops</span>
+                    <span className="text-sky-100">Special seasonal vouchers &amp; discounts</span>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-3 bg-white/10 backdrop-blur-xs px-3.5 py-2.5 rounded-xl border border-white/15">
-                  <div className="w-7 h-7 rounded-lg bg-white/20 flex items-center justify-center shrink-0">
-                    <ShieldCheck className="h-4 w-4 text-sky-200" />
+                <div className="flex items-center gap-2.5 bg-white/10 backdrop-blur-xs px-3 py-1.5 rounded-xl border border-white/15">
+                  <div className="w-6 h-6 rounded-md bg-white/20 flex items-center justify-center shrink-0">
+                    <ShieldCheck className="h-3.5 w-3.5 text-sky-200" />
                   </div>
-                  <div className="text-xs">
+                  <div className="text-[11px]">
                     <span className="font-bold text-white">Secure Shopping:</span>{' '}
-                    <span className="text-sky-100">100% verified buyer protection &amp; encrypted payments</span>
+                    <span className="text-sky-100">Buyer protection &amp; encrypted payments</span>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-3 bg-white/10 backdrop-blur-xs px-3.5 py-2.5 rounded-xl border border-white/15">
-                  <div className="w-7 h-7 rounded-lg bg-white/20 flex items-center justify-center shrink-0">
-                    <Truck className="h-4 w-4 text-sky-200" />
+                <div className="flex items-center gap-2.5 bg-white/10 backdrop-blur-xs px-3 py-1.5 rounded-xl border border-white/15">
+                  <div className="w-6 h-6 rounded-md bg-white/20 flex items-center justify-center shrink-0">
+                    <Truck className="h-3.5 w-3.5 text-sky-200" />
                   </div>
-                  <div className="text-xs">
+                  <div className="text-[11px]">
                     <span className="font-bold text-white">Fast Delivery:</span>{' '}
-                    <span className="text-sky-100">Nationwide home delivery &amp; neighborhood pickup hubs</span>
+                    <span className="text-sky-100">Nationwide home delivery</span>
                   </div>
                 </div>
               </div>
             </div>
 
             {/* Bottom Trust Seal */}
-            <div className="relative z-10 pt-4 border-t border-white/15 flex items-center justify-between text-[11px] text-sky-100">
-              <span>Authentic Bangladesh Marketplace</span>
+            <div className="relative z-10 pt-2 border-t border-white/15 flex items-center justify-between text-[10px] text-sky-100">
+              <span>Authentic Marketplace</span>
               <span>🔒 256-Bit SSL Encrypted</span>
             </div>
           </div>
@@ -542,14 +558,14 @@ export function LoginView({ initialMode = 'login', onSuccess, isModal = false }:
           {/* ========================================================================= */}
           {/* RIGHT SECTION: CLEAN, MODERN WHITE AUTH CARD                              */}
           {/* ========================================================================= */}
-          <div className="lg:col-span-7 p-6 sm:p-10 flex flex-col justify-between bg-white">
+          <div className="lg:col-span-7 p-5 sm:p-7 flex flex-col justify-between bg-white overflow-y-auto max-h-[min(88vh,620px)]">
             <div>
               {/* Mobile / Tablet Header Branding */}
-              <div className="flex lg:hidden items-center justify-between pb-4 mb-4 border-b border-[#E2E8F0]">
+              <div className="flex lg:hidden items-center justify-between pb-3 mb-3 border-b border-[#E2E8F0]">
                 <button
                   type="button"
                   onClick={() => navigate({ name: 'home' })}
-                  className="bg-[#0284C7] text-white px-3.5 py-1.5 rounded-lg text-lg font-black tracking-tight"
+                  className="bg-[#0284C7] text-white px-3 py-1 rounded-lg text-base font-black tracking-tight"
                 >
                   {BRAND.name}
                 </button>
@@ -560,21 +576,21 @@ export function LoginView({ initialMode = 'login', onSuccess, isModal = false }:
               {/* 1. SIGN IN (LOGIN) FORM VIEW                                          */}
               {/* ===================================================================== */}
               {mode === 'login' && (
-                <div className="space-y-6">
+                <div className="space-y-4">
                   {/* Title & Subtitle */}
                   <div>
-                    <h1 className="text-2xl sm:text-3xl font-extrabold text-[#1E293B] tracking-tight">
+                    <h1 className="text-xl sm:text-2xl font-black text-[#1E293B] tracking-tight">
                       Welcome Back
                     </h1>
-                    <p className="text-xs sm:text-sm text-[#64748B] mt-1">
+                    <p className="text-xs text-[#64748B] mt-0.5">
                       Enter your mobile number or email address to access your account.
                     </p>
                   </div>
 
                   {/* Form */}
-                  <form onSubmit={handleLogin} className="space-y-4">
+                  <form onSubmit={handleLogin} className="space-y-3">
                     {/* Identifier Input */}
-                    <div className="space-y-1.5">
+                    <div className="space-y-1">
                       <Label className="text-xs font-bold text-[#1E293B]">
                         Email or Mobile Number
                       </Label>
@@ -587,7 +603,7 @@ export function LoginView({ initialMode = 'login', onSuccess, isModal = false }:
                           value={loginIdentifier}
                           onChange={(e) => setLoginIdentifier(e.target.value)}
                           placeholder="e.g. 01700000004 or name@email.com"
-                          className="pl-10 h-11 text-xs sm:text-sm bg-[#F8FAFC] border-[#E2E8F0] focus-visible:ring-[#0284C7] focus-visible:border-[#0284C7] text-[#1E293B] rounded-xl transition"
+                          className="pl-10 h-10 text-xs sm:text-sm bg-[#F8FAFC] border-[#E2E8F0] focus-visible:ring-[#0284C7] focus-visible:border-[#0284C7] text-[#1E293B] rounded-xl transition"
                           required
                           autoComplete="username"
                         />
@@ -595,7 +611,7 @@ export function LoginView({ initialMode = 'login', onSuccess, isModal = false }:
                     </div>
 
                     {/* Password Input with Show/Hide toggle */}
-                    <div className="space-y-1.5">
+                    <div className="space-y-1">
                       <div className="flex items-center justify-between">
                         <Label className="text-xs font-bold text-[#1E293B]">Password</Label>
                         <button
@@ -615,7 +631,7 @@ export function LoginView({ initialMode = 'login', onSuccess, isModal = false }:
                           value={loginPassword}
                           onChange={(e) => setLoginPassword(e.target.value)}
                           placeholder="Enter your password"
-                          className="pl-10 pr-10 h-11 text-xs sm:text-sm bg-[#F8FAFC] border-[#E2E8F0] focus-visible:ring-[#0284C7] focus-visible:border-[#0284C7] text-[#1E293B] rounded-xl transition"
+                          className="pl-10 pr-10 h-10 text-xs sm:text-sm bg-[#F8FAFC] border-[#E2E8F0] focus-visible:ring-[#0284C7] focus-visible:border-[#0284C7] text-[#1E293B] rounded-xl transition"
                           required
                           autoComplete="current-password"
                         />
@@ -648,7 +664,7 @@ export function LoginView({ initialMode = 'login', onSuccess, isModal = false }:
                     <Button
                       type="submit"
                       disabled={loading}
-                      className="w-full h-11 bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold rounded-xl text-xs sm:text-sm shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2"
+                      className="w-full h-10 bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold rounded-xl text-xs sm:text-sm shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2"
                     >
                       {loading ? (
                         <>
@@ -663,24 +679,24 @@ export function LoginView({ initialMode = 'login', onSuccess, isModal = false }:
                   </form>
 
                   {/* Divider: Or Continue With */}
-                  <div className="relative my-4">
+                  <div className="relative my-2.5">
                     <div className="absolute inset-0 flex items-center">
                       <div className="w-full border-t border-[#E2E8F0]" />
                     </div>
                     <div className="relative flex justify-center text-xs">
-                      <span className="bg-white px-3 text-[#64748B] font-medium">
+                      <span className="bg-white px-2.5 text-[#64748B] font-medium">
                         Or continue with
                       </span>
                     </div>
                   </div>
 
                   {/* Social Authentication Buttons: Google & Facebook */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     {/* Google Button */}
                     <button
                       type="button"
                       onClick={handleGoogleLogin}
-                      className="w-full h-11 px-4 border border-[#E2E8F0] hover:border-[#38BDF8] bg-white hover:bg-[#F0F9FF] text-[#1E293B] rounded-xl text-xs font-semibold flex items-center justify-center gap-2.5 transition shadow-2xs hover:shadow-xs group"
+                      className="w-full h-10 px-3 border border-[#E2E8F0] hover:border-[#38BDF8] bg-white hover:bg-[#F0F9FF] text-[#1E293B] rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition shadow-2xs hover:shadow-xs group"
                     >
                       {/* Official Google 4-Color Logo */}
                       <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24">
@@ -708,7 +724,7 @@ export function LoginView({ initialMode = 'login', onSuccess, isModal = false }:
                     <button
                       type="button"
                       onClick={handleFacebookLogin}
-                      className="w-full h-11 px-4 border border-[#E2E8F0] hover:border-[#38BDF8] bg-white hover:bg-[#F0F9FF] text-[#1E293B] rounded-xl text-xs font-semibold flex items-center justify-center gap-2.5 transition shadow-2xs hover:shadow-xs group"
+                      className="w-full h-10 px-3 border border-[#E2E8F0] hover:border-[#38BDF8] bg-white hover:bg-[#F0F9FF] text-[#1E293B] rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition shadow-2xs hover:shadow-xs group"
                     >
                       {/* Official Facebook Blue Logo */}
                       <svg className="h-4 w-4 shrink-0 fill-[#1877F2]" viewBox="0 0 24 24">
@@ -719,7 +735,7 @@ export function LoginView({ initialMode = 'login', onSuccess, isModal = false }:
                   </div>
 
                   {/* Create Account Link */}
-                  <div className="pt-2 text-center text-xs text-[#64748B]">
+                  <div className="pt-1 text-center text-xs text-[#64748B]">
                     Don&apos;t have an account?{' '}
                     <button
                       type="button"
@@ -731,29 +747,29 @@ export function LoginView({ initialMode = 'login', onSuccess, isModal = false }:
                   </div>
 
                   {/* 1-Click Demo Accounts Bar (Convenient evaluation helper) */}
-                  <div className="pt-4 border-t border-[#E2E8F0]">
-                    <div className="text-[11px] font-semibold text-[#64748B] flex items-center justify-between mb-2">
+                  <div className="pt-2.5 border-t border-[#E2E8F0]">
+                    <div className="text-[10px] font-semibold text-[#64748B] flex items-center justify-between mb-1.5">
                       <span>Quick Demo Logins (1-Click Fill):</span>
                     </div>
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-3 gap-1.5">
                       <button
                         type="button"
                         onClick={() => handleQuickFill('customer')}
-                        className="py-1.5 px-2 bg-[#F0F9FF] hover:bg-sky-100 text-[#0284C7] rounded-lg text-[11px] font-bold border border-sky-200 transition"
+                        className="py-1 px-1.5 bg-[#F0F9FF] hover:bg-sky-100 text-[#0284C7] rounded-lg text-[10px] font-bold border border-sky-200 transition text-center truncate"
                       >
                         👤 Customer
                       </button>
                       <button
                         type="button"
                         onClick={() => handleQuickFill('retailer')}
-                        className="py-1.5 px-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg text-[11px] font-bold border border-emerald-200 transition"
+                        className="py-1 px-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg text-[10px] font-bold border border-emerald-200 transition text-center truncate"
                       >
                         🏪 Seller
                       </button>
                       <button
                         type="button"
                         onClick={() => handleQuickFill('admin')}
-                        className="py-1.5 px-2 bg-purple-50 hover:bg-purple-100 text-purple-700 rounded-lg text-[11px] font-bold border border-purple-200 transition"
+                        className="py-1 px-1.5 bg-purple-50 hover:bg-purple-100 text-purple-700 rounded-lg text-[10px] font-bold border border-purple-200 transition text-center truncate"
                       >
                         ⚡ Admin
                       </button>
@@ -889,6 +905,37 @@ export function LoginView({ initialMode = 'login', onSuccess, isModal = false }:
                             {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                           </button>
                         </div>
+                      </div>
+
+                      {/* Referral / Affiliate Code (Optional) */}
+                      <div className="space-y-1 p-2.5 rounded-xl bg-purple-50/70 border border-purple-200">
+                        <Label className="text-xs font-bold text-purple-900 flex items-center justify-between">
+                          <span className="flex items-center gap-1.5">
+                            <Share2 className="h-3.5 w-3.5 text-purple-600" />
+                            Referral / Affiliate Code <span className="text-[#64748B] font-normal">(Optional)</span>
+                          </span>
+                          {regReferralCode && (
+                            <span className="text-[10px] text-emerald-700 bg-emerald-100 px-1.5 py-0.2 rounded font-bold">
+                              ✓ Code Applied
+                            </span>
+                          )}
+                        </Label>
+                        <Input
+                          type="text"
+                          value={regReferralCode}
+                          onChange={(e) => {
+                            const val = e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '')
+                            setRegReferralCode(val)
+                            if (typeof window !== 'undefined') {
+                              localStorage.setItem('affiliate_ref', val)
+                            }
+                          }}
+                          placeholder="e.g. AFF-XYZ"
+                          className="h-9 text-xs sm:text-sm bg-white border-purple-300 rounded-lg font-mono uppercase font-semibold"
+                        />
+                        <p className="text-[10px] text-purple-700">
+                          If a representative referred you, enter their code here to link accounts.
+                        </p>
                       </div>
 
                       <Button

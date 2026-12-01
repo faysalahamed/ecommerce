@@ -41,8 +41,18 @@ import {
   Percent,
   X,
   ExternalLink,
+  Compass,
+  Palette,
+  AlertTriangle,
+  TrendingUp,
+  TrendingDown,
+  Search,
+  Award,
+  ChevronDown,
 } from 'lucide-react'
 import { toast } from 'sonner'
+import { RichDescriptionEditor } from '@/components/ecommerce/rich-description-editor'
+import { MediaPickerModal } from '@/components/dashboard/media-manager-panel'
 
 /**
  * Senior UX/UI Component: Interactive "i" (info) button attached beside labels.
@@ -73,6 +83,49 @@ function FieldInfo({ text }: { text: string }) {
   )
 }
 
+export interface ProductOptionGroup {
+  id: string
+  name: string // e.g. "Color Family", "Size", "Storage Capacity"
+  values: string[] // e.g. ["Midnight Black", "Royal Blue", "Silver"]
+}
+
+export const COMMON_COLOR_PRESETS = [
+  { name: 'Black', hex: '#000000' },
+  { name: 'White', hex: '#FFFFFF' },
+  { name: 'Red', hex: '#EF4444' },
+  { name: 'Blue', hex: '#3B82F6' },
+  { name: 'Navy Blue', hex: '#1E3A8A' },
+  { name: 'Green', hex: '#10B981' },
+  { name: 'Olive Green', hex: '#556B2F' },
+  { name: 'Silver', hex: '#CBD5E1' },
+  { name: 'Gold', hex: '#F59E0B' },
+  { name: 'Rose Gold', hex: '#B76E79' },
+  { name: 'Grey', hex: '#6B7280' },
+  { name: 'Purple', hex: '#8B5CF6' },
+]
+
+export function getColorHex(colorName: string): string {
+  const c = colorName.toLowerCase().trim()
+  if (c.includes('black')) return '#000000'
+  if (c.includes('white')) return '#FFFFFF'
+  if (c.includes('navy')) return '#1E3A8A'
+  if (c.includes('blue')) return '#3B82F6'
+  if (c.includes('olive')) return '#556B2F'
+  if (c.includes('green')) return '#10B981'
+  if (c.includes('rose')) return '#B76E79'
+  if (c.includes('gold')) return '#F59E0B'
+  if (c.includes('silver')) return '#CBD5E1'
+  if (c.includes('grey') || c.includes('gray')) return '#6B7280'
+  if (c.includes('red') || c.includes('crimson') || c.includes('maroon')) return '#EF4444'
+  if (c.includes('purple') || c.includes('violet')) return '#8B5CF6'
+  if (c.includes('pink')) return '#EC4899'
+  if (c.includes('yellow')) return '#FBBF24'
+  if (c.includes('orange')) return '#F97316'
+  if (c.includes('brown')) return '#78350F'
+  if (c.includes('teal') || c.includes('cyan')) return '#06B6D4'
+  return '#94A3B8'
+}
+
 export interface ProductFormViewProps {
   productId?: string
   initialProduct?: any
@@ -95,18 +148,54 @@ export function ProductFormView({
   const [fetchingProduct, setFetchingProduct] = useState(false)
   const [product, setProduct] = useState<any>(initialProduct || null)
 
-  // Categories state
-  const [categories, setCategories] = useState<{ id: string; name: string }[]>(initialCategories)
-  const [quickCatOpen, setQuickCatOpen] = useState(false)
-  const [quickCatName, setQuickCatName] = useState('')
-  const [quickCatLoading, setQuickCatLoading] = useState(false)
-
   // Section 1: Basic Information
   const [name, setName] = useState('')
   const [categoryId, setCategoryId] = useState('')
   const [brand, setBrand] = useState('No Brand')
   const [model, setModel] = useState('')
   const [status, setStatus] = useState<'ACTIVE' | 'INACTIVE'>('ACTIVE')
+
+  // Categories state
+  const [categories, setCategories] = useState<{ id: string; name: string }[]>(initialCategories)
+  const [quickCatOpen, setQuickCatOpen] = useState(false)
+  const [quickCatName, setQuickCatName] = useState('')
+  const [quickCatLoading, setQuickCatLoading] = useState(false)
+  const [categorySearch, setCategorySearch] = useState('')
+  const [categoryDropdownOpen, setCategoryDropdownOpen] = useState(false)
+
+  // Brand Management & Search state
+  const [brandList, setBrandList] = useState<{ id: string; name: string; logo?: string | null }[]>([])
+  const [brandSearch, setBrandSearch] = useState('')
+  const [brandDropdownOpen, setBrandDropdownOpen] = useState(false)
+
+  // Media Library Picker state
+  const [mediaPickerOpen, setMediaPickerOpen] = useState(false)
+
+  // Fetch managed brands
+  useEffect(() => {
+    fetch('/api/brands?all=true')
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.ok && Array.isArray(d.brands)) setBrandList(d.brands)
+      })
+      .catch(() => {})
+  }, [])
+
+  const filteredCategories = useMemo(() => {
+    const q = categorySearch.toLowerCase().trim()
+    if (!q) return categories
+    return categories.filter((c) => c.name.toLowerCase().includes(q))
+  }, [categories, categorySearch])
+
+  const selectedCategory = useMemo(() => {
+    return categories.find((c) => c.id === categoryId) || null
+  }, [categories, categoryId])
+
+  const filteredBrands = useMemo(() => {
+    const q = brandSearch.toLowerCase().trim()
+    if (!q) return brandList
+    return brandList.filter((b) => b.name.toLowerCase().includes(q))
+  }, [brandList, brandSearch])
 
   // Section 2: Media & Gallery
   const [images, setImages] = useState<string[]>([])
@@ -115,9 +204,15 @@ export function ProductFormView({
   const [uploadingImages, setUploadingImages] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
-  // Section 3: Pricing & Inventory
+  // Section 2: Product Options & Color Family
+  const [options, setOptions] = useState<ProductOptionGroup[]>([])
+  const [optionInputMap, setOptionInputMap] = useState<Record<string, string>>({})
+
+  // Section 3: Pricing, Purchase Value & Inventory
   const [price, setPrice] = useState('')
   const [comparePrice, setComparePrice] = useState('')
+  const [purchasePrice, setPurchasePrice] = useState('')
+  const [allowLossSale, setAllowLossSale] = useState(false)
   const [stock, setStock] = useState('50')
   const [sku, setSku] = useState('')
   const [isFlashSale, setIsFlashSale] = useState(false)
@@ -151,6 +246,58 @@ export function ProductFormView({
 
   // Saving state
   const [saving, setSaving] = useState(false)
+
+  // Floating Left Navigation sections definition & active state
+  const [activeSection, setActiveSection] = useState<string>('sec-basic')
+
+  const navSections = [
+    { id: 'sec-basic', label: 'Basic Info', step: '1', icon: Boxes },
+    { id: 'sec-options', label: 'Options & Color Family', step: '2', icon: Palette },
+    { id: 'sec-desc', label: 'Description & Highlights', step: '3', icon: FileText },
+    { id: 'sec-shipping', label: 'Shipping & Warranty', step: '4', icon: Truck },
+    { id: 'sec-price', label: 'Price, Profit & Stock', step: '5', icon: DollarSign },
+    { id: 'sec-gallery', label: 'Product Gallery', step: '6', icon: ImageIcon },
+    { id: 'sec-promotions', label: 'Promotions & Badges', step: '7', icon: Tag },
+  ]
+
+  const scrollToSection = (id: string) => {
+    setActiveSection(id)
+    const el = document.getElementById(id)
+    if (el) {
+      const yOffset = -90
+      const y = el.getBoundingClientRect().top + window.pageYOffset + yOffset
+      window.scrollTo({ top: y, behavior: 'smooth' })
+    }
+  }
+
+  // Scroll spy to highlight active section in floating navigation
+  useEffect(() => {
+    const handleScroll = () => {
+      const scrollPos = window.scrollY + 140
+      const sectionIds = ['sec-basic', 'sec-options', 'sec-desc', 'sec-shipping', 'sec-price', 'sec-gallery', 'sec-promotions']
+      for (let i = sectionIds.length - 1; i >= 0; i--) {
+        const el = document.getElementById(sectionIds[i])
+        if (el && el.offsetTop <= scrollPos) {
+          setActiveSection(sectionIds[i])
+          break
+        }
+      }
+    }
+    window.addEventListener('scroll', handleScroll, { passive: true })
+    return () => window.removeEventListener('scroll', handleScroll)
+  }, [])
+
+  // Calculate form completion score for floating left nav
+  const completionPercent = useMemo(() => {
+    let score = 0
+    if (name.trim()) score += 20
+    if (categoryId) score += 20
+    if (price && parseFloat(price) > 0) score += 20
+    if (images.length > 0) score += 20
+    if (description.trim()) score += 10
+    if (highlights.length > 0) score += 10
+    return Math.min(score, 100)
+  }, [name, categoryId, price, images, description, highlights])
 
   // Fetch categories if not passed
   useEffect(() => {
@@ -195,6 +342,18 @@ export function ProductFormView({
       setImages(product.images || [])
       setPrice(String(product.price || ''))
       setComparePrice(product.comparePrice ? String(product.comparePrice) : '')
+      setPurchasePrice(product.purchasePrice ? String(product.purchasePrice) : '')
+      setAllowLossSale(Boolean(product.allowLossSale))
+      if (product.options) {
+        if (Array.isArray(product.options)) {
+          setOptions(product.options)
+        } else if (typeof product.options === 'string') {
+          try {
+            const parsed = JSON.parse(product.options)
+            if (Array.isArray(parsed)) setOptions(parsed)
+          } catch {}
+        }
+      }
       setStock(String(product.stock ?? '50'))
       setBrand(product.brand || 'No Brand')
       setModel(product.model || '')
@@ -246,6 +405,23 @@ export function ProductFormView({
     }
     return 0
   }, [price, comparePrice])
+
+  // Real-time Gross Profit and Margin calculation
+  const profitStats = useMemo(() => {
+    const p = parseFloat(price)
+    const pp = parseFloat(purchasePrice)
+    if (isNaN(p) || isNaN(pp)) return null
+    const grossProfit = p - pp
+    const margin = p > 0 ? (grossProfit / p) * 100 : 0
+    const markup = pp > 0 ? (grossProfit / pp) * 100 : 0
+    return {
+      grossProfit,
+      margin,
+      markup,
+      isLoss: grossProfit < 0,
+      isBreakEven: grossProfit === 0,
+    }
+  }, [price, purchasePrice])
 
   // Image helpers
   const handleAddImageUrl = () => {
@@ -309,6 +485,40 @@ export function ProductFormView({
     }
   }
 
+  // Option Group helpers
+  const handleAddOptionGroup = (groupName: string = 'Color Family') => {
+    const trimmed = groupName.trim()
+    if (!trimmed) return
+    const id = `opt-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 6)}`
+    setOptions((prev) => [...prev, { id, name: trimmed, values: [] }])
+  }
+
+  const handleRemoveOptionGroup = (groupId: string) => {
+    setOptions((prev) => prev.filter((g) => g.id !== groupId))
+  }
+
+  const handleAddOptionValue = (groupId: string, val: string) => {
+    const trimmed = val.trim()
+    if (!trimmed) return
+    setOptions((prev) =>
+      prev.map((g) => {
+        if (g.id !== groupId) return g
+        if (g.values.includes(trimmed)) return g
+        return { ...g, values: [...g.values, trimmed] }
+      })
+    )
+    setOptionInputMap((prev) => ({ ...prev, [groupId]: '' }))
+  }
+
+  const handleRemoveOptionValue = (groupId: string, valIndex: number) => {
+    setOptions((prev) =>
+      prev.map((g) => {
+        if (g.id !== groupId) return g
+        return { ...g, values: g.values.filter((_, idx) => idx !== valIndex) }
+      })
+    )
+  }
+
   // Highlight list helpers
   const handleAddHighlight = () => {
     const trimmed = highlightInput.trim()
@@ -359,23 +569,40 @@ export function ProductFormView({
     // Validation
     if (!name.trim()) {
       toast.error('Product Title is required')
+      scrollToSection('sec-basic')
       return
     }
     if (!categoryId) {
       toast.error('Please select a Category')
+      scrollToSection('sec-basic')
       return
     }
     if (images.length === 0) {
       toast.error('Please add at least 1 Product Image')
+      scrollToSection('sec-gallery')
       return
     }
     const parsedPrice = parseFloat(price)
     if (isNaN(parsedPrice) || parsedPrice <= 0) {
       toast.error('Please enter a valid Sales Price')
+      scrollToSection('sec-price')
       return
     }
+
+    const parsedPurchasePrice = purchasePrice ? parseFloat(purchasePrice) : null
+    if (parsedPurchasePrice !== null && !isNaN(parsedPurchasePrice)) {
+      if (parsedPrice < parsedPurchasePrice && !allowLossSale) {
+        toast.error(
+          `Sales Price (৳${parsedPrice}) cannot be less than Purchase Value (৳${parsedPurchasePrice}). Enable 'Allow Sale Below Purchase Value' if you want to sell at a clearance loss.`
+        )
+        scrollToSection('sec-price')
+        return
+      }
+    }
+
     if (!description.trim()) {
       toast.error('Detailed Product Description is required')
+      scrollToSection('sec-desc')
       return
     }
 
@@ -391,6 +618,9 @@ export function ProductFormView({
         sku: sku.trim() || null,
         price: parsedPrice,
         comparePrice: comparePrice ? parseFloat(comparePrice) : null,
+        purchasePrice: parsedPurchasePrice,
+        allowLossSale,
+        options: options.filter((o) => o.name.trim() && o.values.length > 0),
         stock: parseInt(stock, 10) || 0,
         status,
         description: description.trim(),
@@ -403,7 +633,8 @@ export function ProductFormView({
         warrantyPolicy: warrantyPolicy.trim() || null,
         returnPolicy: returnPolicy.trim() || null,
         videoUrl: videoUrl.trim() || null,
-        isFlashSale,
+        // Only allow isFlashSale to be true if there is an active discount offer (comparePrice > price)
+        isFlashSale: Boolean(isFlashSale && comparePrice && parseFloat(comparePrice) > parsedPrice),
         isFeatured,
       }
 
@@ -534,18 +765,133 @@ export function ProductFormView({
       </div>
 
       {/* ========================================================================= */}
-      {/* 2. MAIN TWO-COLUMN FORM LAYOUT                                           */}
+      {/* 2. MOBILE / TABLET HORIZONTAL SECTION NAVIGATION BAR                      */}
       {/* ========================================================================= */}
-      <div className="max-w-[1300px] mx-auto px-4 sm:px-6 py-6 sm:py-8">
-        <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="lg:hidden sticky top-[61px] z-20 bg-white/95 backdrop-blur-md border-b border-[#E2E8F0] px-4 py-2.5 overflow-x-auto scrollbar-none flex items-center gap-2 shadow-2xs">
+        {navSections.map((sec) => {
+          const Icon = sec.icon
+          const isActive = activeSection === sec.id
+          return (
+            <button
+              key={sec.id}
+              type="button"
+              onClick={() => scrollToSection(sec.id)}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition shrink-0 cursor-pointer ${
+                isActive
+                  ? 'bg-[#0284C7] text-white shadow-xs'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              <span>{sec.label}</span>
+            </button>
+          )
+        })}
+      </div>
+
+      {/* ========================================================================= */}
+      {/* 3. MAIN FORM LAYOUT WITH FLOATING LEFT NAVIGATION (Desktop)               */}
+      {/* ========================================================================= */}
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 sm:py-8">
+        <form onSubmit={handleSubmit} className="flex flex-col lg:flex-row gap-6 items-start">
           
           {/* ======================================================================= */}
-          {/* LEFT COLUMN (8 OF 12 COLS): CORE PRODUCT CONTENT                        */}
+          {/* FLOATING LEFT SIDEBAR NAVIGATION (Desktop)                              */}
           {/* ======================================================================= */}
-          <div className="lg:col-span-8 space-y-6">
+          <aside className="hidden lg:block w-56 xl:w-60 shrink-0 sticky top-24 self-start max-h-[calc(100vh-7rem)] overflow-y-auto z-20 space-y-4">
+            <div className="bg-white/95 backdrop-blur-md rounded-2xl border border-[#E2E8F0] shadow-lg shadow-slate-900/5 p-4 space-y-3.5">
+              <div className="flex items-center justify-between pb-2.5 border-b border-[#E2E8F0]">
+                <div className="text-xs font-black text-[#1E293B] uppercase tracking-wider flex items-center gap-1.5">
+                  <Compass className="h-4 w-4 text-[#0284C7]" /> Quick Navigation
+                </div>
+                <span className="text-[10px] font-bold bg-[#F0F9FF] text-[#0284C7] px-2 py-0.5 rounded-full">
+                  {completionPercent}%
+                </span>
+              </div>
+
+              {/* Progress bar */}
+              <div className="space-y-1">
+                <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
+                  <div
+                    className="bg-[#0284C7] h-full transition-all duration-300 rounded-full"
+                    style={{ width: `${completionPercent}%` }}
+                  />
+                </div>
+                <div className="text-[10px] text-slate-400 text-right">
+                  {completionPercent === 100 ? 'Ready to publish' : 'Required fields filled'}
+                </div>
+              </div>
+
+              {/* Navigation links */}
+              <nav className="space-y-1">
+                {navSections.map((sec) => {
+                  const Icon = sec.icon
+                  const isActive = activeSection === sec.id
+                  return (
+                    <button
+                      key={sec.id}
+                      type="button"
+                      onClick={() => scrollToSection(sec.id)}
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition text-left group cursor-pointer ${
+                        isActive
+                          ? 'bg-[#F0F9FF] text-[#0284C7] font-bold border border-sky-200'
+                          : 'text-[#64748B] hover:text-[#1E293B] hover:bg-slate-50'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 truncate">
+                        <Icon className={`h-4 w-4 shrink-0 ${isActive ? 'text-[#0284C7]' : 'text-slate-400 group-hover:text-slate-600'}`} />
+                        <span className="truncate">{sec.label}</span>
+                      </div>
+                      <span className={`text-[10px] px-1.5 py-0.5 rounded-md font-mono ${isActive ? 'bg-sky-200 text-[#075985]' : 'text-slate-400 bg-slate-100'}`}>
+                        {sec.step}
+                      </span>
+                    </button>
+                  )
+                })}
+              </nav>
+
+              {/* Quick Save Trigger */}
+              <div className="pt-2 border-t border-[#E2E8F0] space-y-2">
+                <Button
+                  type="submit"
+                  disabled={saving}
+                  size="sm"
+                  className="w-full h-9 bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold text-xs rounded-xl shadow-xs"
+                >
+                  {saving ? (
+                    <>
+                      <Loader2 className="h-3 w-3 animate-spin mr-1.5" /> Saving...
+                    </>
+                  ) : (
+                    <>
+                      <Check className="h-3.5 w-3.5 mr-1.5" />
+                      {product?.id ? 'Save Changes' : 'Publish Product'}
+                    </>
+                  )}
+                </Button>
+                <button
+                  type="button"
+                  onClick={handleBack}
+                  className="w-full text-center text-xs text-slate-500 hover:text-slate-800 transition py-1"
+                >
+                  Discard &amp; Exit
+                </button>
+              </div>
+            </div>
+          </aside>
+
+          {/* ======================================================================= */}
+          {/* MAIN FORM GRID (Center Content + Right Merchandising Sidebar)           */}
+          {/* ======================================================================= */}
+          <div className="flex-1 min-w-0 grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
             
-            {/* CARD 1: BASIC INFORMATION */}
-            <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-xs p-5 sm:p-6 space-y-5">
+            {/* ===================================================================== */}
+            {/* PRIMARY COLUMN (7 OF 12 COLS): BASIC INFO, DESCRIPTION, SHIPPING      */}
+            {/* ===================================================================== */}
+            <div className="xl:col-span-7 space-y-6">
+              
+              {/* CARD 1: BASIC INFORMATION */}
+              <div id="sec-basic" className="scroll-mt-24 bg-white rounded-2xl border border-[#E2E8F0] shadow-xs p-5 sm:p-6 space-y-5">
               <div className="flex items-center justify-between pb-3 border-b border-[#E2E8F0]">
                 <div className="flex items-center gap-2">
                   <div className="w-8 h-8 rounded-lg bg-[#F0F9FF] text-[#0284C7] flex items-center justify-center">
@@ -581,8 +927,8 @@ export function ProductFormView({
 
               {/* Category & Brand row */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {/* Category Selection */}
-                <div className="space-y-1.5">
+                {/* Searchable Category Selection */}
+                <div className="space-y-1.5 relative">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center">
                       <Label className="text-xs font-bold text-[#1E293B]">Category *</Label>
@@ -596,42 +942,197 @@ export function ProductFormView({
                       + New
                     </button>
                   </div>
-                  <Select value={categoryId} onValueChange={setCategoryId}>
-                    <SelectTrigger className="h-10 text-xs sm:text-sm bg-white border-[#E2E8F0] rounded-xl">
-                      <SelectValue placeholder="Select Category" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {categories.map((c) => (
-                        <SelectItem key={c.id} value={c.id} className="text-xs">
-                          {c.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+
+                  {/* Trigger Button */}
+                  <button
+                    type="button"
+                    onClick={() => setCategoryDropdownOpen((prev) => !prev)}
+                    className="w-full h-10 px-3 bg-white border border-sky-200 rounded-xl text-left flex items-center justify-between text-xs sm:text-sm hover:border-sky-300 transition"
+                  >
+                    <span className={selectedCategory ? 'font-semibold text-gray-900 truncate' : 'text-gray-400'}>
+                      {selectedCategory ? `📦 ${selectedCategory.name}` : 'Select Category...'}
+                    </span>
+                    <ChevronDown className="h-4 w-4 text-gray-400 shrink-0" />
+                  </button>
+
+                  {/* Searchable Dropdown Overlay */}
+                  {categoryDropdownOpen && (
+                    <div className="absolute z-50 left-0 right-0 top-full mt-1 bg-white rounded-xl border border-sky-200 shadow-xl p-2 space-y-2">
+                      <div className="relative">
+                        <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400" />
+                        <Input
+                          type="text"
+                          placeholder="Search categories..."
+                          value={categorySearch}
+                          onChange={(e) => setCategorySearch(e.target.value)}
+                          autoFocus
+                          className="pl-8 h-8 text-xs bg-slate-50 border-gray-200 rounded-lg"
+                        />
+                        {categorySearch && (
+                          <button
+                            type="button"
+                            onClick={() => setCategorySearch('')}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-xs"
+                          >
+                            ✕
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="max-h-48 overflow-y-auto divide-y divide-gray-50 text-xs">
+                        {filteredCategories.length === 0 ? (
+                          <div className="p-3 text-center text-gray-400 text-xs">
+                            No category found matching &quot;{categorySearch}&quot;.
+                          </div>
+                        ) : (
+                          filteredCategories.map((c) => {
+                            const isSelected = c.id === categoryId
+                            return (
+                              <button
+                                key={c.id}
+                                type="button"
+                                onClick={() => {
+                                  setCategoryId(c.id)
+                                  setCategoryDropdownOpen(false)
+                                  setCategorySearch('')
+                                }}
+                                className={`w-full text-left px-2.5 py-1.5 rounded-lg flex items-center justify-between hover:bg-sky-50 transition ${
+                                  isSelected ? 'bg-sky-50 text-sky-700 font-bold' : 'text-gray-700'
+                                }`}
+                              >
+                                <span className="truncate">{c.name}</span>
+                                {isSelected && <Check className="h-3.5 w-3.5 text-sky-600 shrink-0" />}
+                              </button>
+                            )
+                          })
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
-                {/* Brand */}
-                <div className="space-y-1.5">
+                {/* Searchable Brand Selection */}
+                <div className="space-y-1.5 relative">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center">
                       <Label className="text-xs font-bold text-[#1E293B]">Brand Name</Label>
-                      <FieldInfo text="Official brand name builds buyer trust. If unbranded, specify 'No Brand'." />
+                      <FieldInfo text="Official brand name builds buyer trust. Search managed brands or use a custom brand." />
                     </div>
                     <button
                       type="button"
-                      onClick={() => setBrand('No Brand')}
+                      onClick={() => {
+                        setBrand('No Brand')
+                        setBrandDropdownOpen(false)
+                      }}
                       className="text-[11px] font-medium text-slate-500 hover:text-slate-800"
                     >
                       Set &quot;No Brand&quot;
                     </button>
                   </div>
-                  <Input
-                    type="text"
-                    value={brand}
-                    onChange={(e) => setBrand(e.target.value)}
-                    placeholder="e.g. Sony, Samsung, No Brand"
-                    className="h-10 text-xs sm:text-sm bg-white border-[#E2E8F0] rounded-xl"
-                  />
+
+                  {/* Trigger Button */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBrandDropdownOpen((prev) => !prev)
+                      setBrandSearch('')
+                    }}
+                    className="w-full h-10 px-3 bg-white border border-[#E2E8F0] hover:border-sky-300 rounded-xl text-left flex items-center justify-between text-xs sm:text-sm transition"
+                  >
+                    <span className="font-semibold text-gray-900 truncate flex items-center gap-1.5">
+                      <Award className="h-3.5 w-3.5 text-sky-600 shrink-0" />
+                      {brand || 'No Brand'}
+                    </span>
+                    <ChevronDown className="h-4 w-4 text-gray-400 shrink-0" />
+                  </button>
+
+                  {brandDropdownOpen && (
+                    <div className="absolute z-50 left-0 right-0 top-full mt-1 bg-white rounded-xl border border-sky-200 shadow-xl p-2 space-y-2">
+                      {/* Search Brands Input */}
+                      <div className="relative">
+                        <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400" />
+                        <Input
+                          type="text"
+                          placeholder="Search brands..."
+                          value={brandSearch}
+                          onChange={(e) => setBrandSearch(e.target.value)}
+                          autoFocus
+                          className="pl-8 pr-7 h-8 text-xs bg-slate-50 border-gray-200 rounded-lg"
+                        />
+                        {brandSearch && (
+                          <button
+                            type="button"
+                            onClick={() => setBrandSearch('')}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-xs"
+                          >
+                            ✕
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="max-h-48 overflow-y-auto divide-y divide-gray-50 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBrand('No Brand')
+                            setBrandDropdownOpen(false)
+                            setBrandSearch('')
+                          }}
+                          className={`w-full text-left px-2.5 py-1.5 rounded-lg flex items-center justify-between hover:bg-slate-50 text-xs font-medium ${
+                            brand === 'No Brand' ? 'bg-slate-100 text-slate-900 font-bold' : 'text-slate-600'
+                          }`}
+                        >
+                          <span>🚫 No Brand</span>
+                          {brand === 'No Brand' && <Check className="h-3.5 w-3.5 text-sky-600 shrink-0" />}
+                        </button>
+
+                        {filteredBrands.map((b) => (
+                          <button
+                            key={b.id}
+                            type="button"
+                            onClick={() => {
+                              setBrand(b.name)
+                              setBrandDropdownOpen(false)
+                              setBrandSearch('')
+                            }}
+                            className={`w-full text-left px-2.5 py-1.5 rounded-lg flex items-center justify-between hover:bg-sky-50 transition ${
+                              brand.toLowerCase() === b.name.toLowerCase()
+                                ? 'bg-sky-50 text-sky-700 font-bold'
+                                : 'text-gray-800'
+                            }`}
+                          >
+                            <span className="truncate">{b.name}</span>
+                            {brand.toLowerCase() === b.name.toLowerCase() && (
+                              <Check className="h-3.5 w-3.5 text-sky-600 shrink-0" />
+                            )}
+                          </button>
+                        ))}
+
+                        {/* Allow using typed custom brand if not found */}
+                        {brandSearch.trim() &&
+                          !brandList.some((b) => b.name.toLowerCase() === brandSearch.trim().toLowerCase()) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setBrand(brandSearch.trim())
+                                setBrandDropdownOpen(false)
+                                setBrandSearch('')
+                              }}
+                              className="w-full text-left px-2.5 py-2 rounded-lg text-sky-700 bg-sky-50/70 hover:bg-sky-100 font-semibold flex items-center gap-1.5 mt-1"
+                            >
+                              <Plus className="h-3.5 w-3.5 shrink-0" />
+                              <span>Use &quot;{brandSearch.trim()}&quot;</span>
+                            </button>
+                          )}
+
+                        {filteredBrands.length === 0 && !brandSearch.trim() && (
+                          <div className="p-3 text-center text-gray-400 text-xs">
+                            No managed brands found.
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -651,8 +1152,224 @@ export function ProductFormView({
               </div>
             </div>
 
-            {/* CARD 2: PRODUCT HIGHLIGHTS & DESCRIPTION */}
-            <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-xs p-5 sm:p-6 space-y-5">
+            {/* CARD 2: PRODUCT OPTIONS & COLOR FAMILY */}
+            <div id="sec-options" className="scroll-mt-24 bg-white rounded-2xl border border-[#E2E8F0] shadow-xs p-5 sm:p-6 space-y-5">
+              <div className="flex items-center justify-between pb-3 border-b border-[#E2E8F0]">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-lg bg-[#F0F9FF] text-[#0284C7] flex items-center justify-center">
+                    <Palette className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <h2 className="text-sm sm:text-base font-bold text-[#1E293B]">Product Options &amp; Color Family</h2>
+                    <p className="text-[11px] text-slate-500">Configure choices for buyers such as color family, size, or capacity.</p>
+                  </div>
+                </div>
+                <span className="text-[11px] font-semibold text-[#0284C7] bg-[#F0F9FF] px-2.5 py-0.5 rounded-full">
+                  Step 2
+                </span>
+              </div>
+
+              {/* Quick Preset Buttons */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs font-bold text-[#1E293B]">Add Product Options / Variants</Label>
+                  <span className="text-[11px] text-slate-400">e.g. Color Family, Size</span>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleAddOptionGroup('Color Family')}
+                    className="h-8 text-xs font-semibold bg-white border-sky-200 text-sky-700 hover:bg-sky-50 rounded-lg flex items-center gap-1.5"
+                  >
+                    <Palette className="h-3.5 w-3.5 text-sky-600" /> + Add Color Family
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleAddOptionGroup('Size')}
+                    className="h-8 text-xs font-semibold bg-white border-slate-200 text-slate-700 hover:bg-slate-50 rounded-lg flex items-center gap-1.5"
+                  >
+                    <Plus className="h-3.5 w-3.5 text-slate-500" /> + Add Size
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleAddOptionGroup('Storage / Capacity')}
+                    className="h-8 text-xs font-semibold bg-white border-slate-200 text-slate-700 hover:bg-slate-50 rounded-lg flex items-center gap-1.5"
+                  >
+                    <Plus className="h-3.5 w-3.5 text-slate-500" /> + Add Storage / Capacity
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      const customName = prompt('Enter custom option name (e.g. Flavor, Material, Style):')
+                      if (customName && customName.trim()) handleAddOptionGroup(customName.trim())
+                    }}
+                    className="h-8 text-xs font-semibold bg-white border-dashed border-slate-300 text-slate-600 hover:bg-slate-50 rounded-lg flex items-center gap-1.5"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> + Custom Option
+                  </Button>
+                </div>
+              </div>
+
+              {/* Render Configured Option Groups */}
+              {options.length === 0 ? (
+                <div className="p-4 rounded-xl border border-dashed border-slate-200 bg-slate-50/60 text-center">
+                  <Layers className="h-6 w-6 text-slate-400 mx-auto mb-1.5" />
+                  <p className="text-xs font-semibold text-slate-700">No product options or color family added yet</p>
+                  <p className="text-[11px] text-slate-500 max-w-md mx-auto mt-0.5">
+                    If this product comes in different colors or specifications, click <strong>"+ Add Color Family"</strong> above to give your customers interactive choices.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {options.map((group) => {
+                    const isColor = group.name.toLowerCase().includes('color')
+                    const currentInput = optionInputMap[group.id] || ''
+
+                    return (
+                      <div
+                        key={group.id}
+                        className="p-4 rounded-xl border border-sky-100 bg-gradient-to-b from-sky-50/40 to-white space-y-3"
+                      >
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <span className="w-2 h-2 rounded-full bg-sky-500" />
+                            <Input
+                              type="text"
+                              value={group.name}
+                              onChange={(e) => {
+                                const newName = e.target.value
+                                setOptions((prev) =>
+                                  prev.map((g) => (g.id === group.id ? { ...g, name: newName } : g))
+                                )
+                              }}
+                              className="h-8 font-bold text-xs text-slate-800 bg-white border-slate-200 w-44 rounded-lg"
+                              placeholder="Option Name"
+                            />
+                            {isColor && (
+                              <span className="text-[10px] font-bold text-sky-700 bg-sky-100 px-2 py-0.5 rounded-full flex items-center gap-1">
+                                <Palette className="h-2.5 w-2.5" /> Color Family
+                              </span>
+                            )}
+                          </div>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleRemoveOptionGroup(group.id)}
+                            className="h-7 px-2 text-rose-600 hover:text-rose-700 hover:bg-rose-50 text-xs"
+                          >
+                            <Trash2 className="h-3.5 w-3.5 mr-1" /> Remove
+                          </Button>
+                        </div>
+
+                        {/* Quick Color Presets if Color Family */}
+                        {isColor && (
+                          <div className="space-y-1">
+                            <span className="text-[10px] font-semibold text-slate-500">Quick Colors (Click to add):</span>
+                            <div className="flex flex-wrap gap-1.5">
+                              {COMMON_COLOR_PRESETS.map((color) => {
+                                const alreadyAdded = group.values.includes(color.name)
+                                return (
+                                  <button
+                                    key={color.name}
+                                    type="button"
+                                    disabled={alreadyAdded}
+                                    onClick={() => handleAddOptionValue(group.id, color.name)}
+                                    className={`inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-md border transition-all ${
+                                      alreadyAdded
+                                        ? 'bg-slate-100 text-slate-400 border-slate-200 opacity-60 cursor-not-allowed'
+                                        : 'bg-white text-slate-700 border-slate-200 hover:border-sky-300 hover:bg-sky-50'
+                                    }`}
+                                  >
+                                    <span
+                                      className="w-2.5 h-2.5 rounded-full border border-slate-300 shadow-2xs"
+                                      style={{ backgroundColor: color.hex }}
+                                    />
+                                    {color.name}
+                                  </button>
+                                )
+                              })}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Add value input bar */}
+                        <div className="flex gap-2">
+                          <Input
+                            type="text"
+                            value={currentInput}
+                            onChange={(e) =>
+                              setOptionInputMap((prev) => ({ ...prev, [group.id]: e.target.value }))
+                            }
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault()
+                                handleAddOptionValue(group.id, currentInput)
+                              }
+                            }}
+                            placeholder={
+                              isColor
+                                ? "Type color name (e.g. Midnight Black, Forest Green) & Enter..."
+                                : `Add ${group.name} option (e.g. XL, 256GB)...`
+                            }
+                            className="h-8 text-xs bg-white border-slate-200 rounded-lg"
+                          />
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={() => handleAddOptionValue(group.id, currentInput)}
+                            className="h-8 px-3 bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-semibold rounded-lg shrink-0"
+                          >
+                            <Plus className="h-3 w-3 mr-1" /> Add
+                          </Button>
+                        </div>
+
+                        {/* Tag Chips for Added Values */}
+                        <div className="flex flex-wrap gap-1.5 pt-1">
+                          {group.values.length === 0 ? (
+                            <span className="text-[11px] text-slate-400 italic">No choices added for {group.name} yet.</span>
+                          ) : (
+                            group.values.map((val, idx) => (
+                              <span
+                                key={idx}
+                                className="inline-flex items-center gap-1.5 text-xs font-medium bg-white text-slate-800 border border-slate-300 px-2.5 py-1 rounded-lg shadow-2xs"
+                              >
+                                {isColor && (
+                                  <span
+                                    className="w-3 h-3 rounded-full border border-slate-300 shadow-2xs shrink-0"
+                                    style={{ backgroundColor: getColorHex(val) }}
+                                  />
+                                )}
+                                <span>{val}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveOptionValue(group.id, idx)}
+                                  className="text-slate-400 hover:text-rose-600 transition ml-0.5"
+                                  title="Remove option"
+                                >
+                                  <X className="h-3 w-3" />
+                                </button>
+                              </span>
+                            ))
+                          )}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* CARD 3: PRODUCT HIGHLIGHTS & DESCRIPTION */}
+            <div id="sec-desc" className="scroll-mt-24 bg-white rounded-2xl border border-[#E2E8F0] shadow-xs p-5 sm:p-6 space-y-5">
               <div className="flex items-center justify-between pb-3 border-b border-[#E2E8F0]">
                 <div className="flex items-center gap-2">
                   <div className="w-8 h-8 rounded-lg bg-[#F0F9FF] text-[#0284C7] flex items-center justify-center">
@@ -731,44 +1448,16 @@ export function ProductFormView({
                 <div className="flex items-center justify-between">
                   <div className="flex items-center">
                     <Label className="text-xs font-bold text-[#1E293B]">Detailed Description *</Label>
-                    <FieldInfo text="Comprehensive information covering specifications, compatibility, instructions, and materials." />
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setPreviewDesc(false)}
-                      className={`px-2.5 py-0.5 text-xs font-semibold rounded-md transition ${
-                        !previewDesc ? 'bg-[#0284C7] text-white' : 'text-slate-600 hover:bg-slate-100'
-                      }`}
-                    >
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPreviewDesc(true)}
-                      className={`px-2.5 py-0.5 text-xs font-semibold rounded-md transition ${
-                        previewDesc ? 'bg-[#0284C7] text-white' : 'text-slate-600 hover:bg-slate-100'
-                      }`}
-                    >
-                      Preview
-                    </button>
+                    <FieldInfo text="Comprehensive information covering specifications, compatibility, instructions, and marketing infographic posters." />
                   </div>
                 </div>
 
-                {!previewDesc ? (
-                  <Textarea
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    placeholder="Enter complete product description, benefits, dimensions, and specifications..."
-                    rows={8}
-                    className="text-xs sm:text-sm bg-white border-[#E2E8F0] focus-visible:ring-[#0284C7] rounded-xl font-mono"
-                    required
-                  />
-                ) : (
-                  <div className="min-h-[190px] p-4 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-xs sm:text-sm text-[#1E293B] whitespace-pre-wrap leading-relaxed">
-                    {description || <span className="text-slate-400 italic">No description entered yet.</span>}
-                  </div>
-                )}
+                <RichDescriptionEditor
+                  value={description}
+                  onChange={setDescription}
+                  productName={name}
+                  placeholder="Enter detailed description, bullet points, specifications, and upload or insert promotional infographic banners..."
+                />
               </div>
 
               {/* What's In The Box */}
@@ -788,7 +1477,7 @@ export function ProductFormView({
             </div>
 
             {/* CARD 3: SHIPPING, DIMENSIONS & WARRANTY */}
-            <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-xs p-5 sm:p-6 space-y-5">
+            <div id="sec-shipping" className="scroll-mt-24 bg-white rounded-2xl border border-[#E2E8F0] shadow-xs p-5 sm:p-6 space-y-5">
               <div className="flex items-center justify-between pb-3 border-b border-[#E2E8F0]">
                 <div className="flex items-center gap-2">
                   <div className="w-8 h-8 rounded-lg bg-[#F0F9FF] text-[#0284C7] flex items-center justify-center">
@@ -876,7 +1565,7 @@ export function ProductFormView({
                     <FieldInfo text="Choose whether warranty is serviced directly by seller or official brand service centers." />
                   </div>
                   <Select value={warrantyType} onValueChange={setWarrantyType}>
-                    <SelectTrigger className="h-10 text-xs sm:text-sm bg-white border-[#E2E8F0] rounded-xl">
+                    <SelectTrigger className="h-10 text-xs sm:text-sm bg-white border-sky-200 rounded-xl">
                       <SelectValue placeholder="Select Warranty" />
                     </SelectTrigger>
                     <SelectContent>
@@ -895,7 +1584,7 @@ export function ProductFormView({
                     <FieldInfo text="Valid duration of warranty service." />
                   </div>
                   <Select value={warrantyPeriod} onValueChange={setWarrantyPeriod}>
-                    <SelectTrigger className="h-10 text-xs sm:text-sm bg-white border-[#E2E8F0] rounded-xl">
+                    <SelectTrigger className="h-10 text-xs sm:text-sm bg-white border-sky-200 rounded-xl">
                       <SelectValue placeholder="Select Period" />
                     </SelectTrigger>
                     <SelectContent>
@@ -927,13 +1616,13 @@ export function ProductFormView({
             </div>
           </div>
 
-          {/* ======================================================================= */}
-          {/* RIGHT COLUMN (4 OF 12 COLS): PRICING, MEDIA, MERCHANDISING              */}
-          {/* ======================================================================= */}
-          <div className="lg:col-span-4 space-y-6">
+            {/* ===================================================================== */}
+            {/* SECONDARY COLUMN (5 OF 12 COLS): PRICING, MEDIA, MERCHANDISING        */}
+            {/* ===================================================================== */}
+            <div className="xl:col-span-5 space-y-6">
 
-            {/* CARD 4: PRICING & INVENTORY */}
-            <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-xs p-5 sm:p-6 space-y-4">
+              {/* CARD 4: PRICING & INVENTORY */}
+              <div id="sec-price" className="scroll-mt-24 bg-white rounded-2xl border border-[#E2E8F0] shadow-xs p-5 sm:p-6 space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-[#E2E8F0]">
                 <div className="flex items-center gap-2">
                   <div className="w-8 h-8 rounded-lg bg-[#F0F9FF] text-[#0284C7] flex items-center justify-center">
@@ -968,6 +1657,127 @@ export function ProductFormView({
                     required
                   />
                 </div>
+              </div>
+
+              {/* Purchase Value */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center">
+                    <Label className="text-xs font-bold text-[#1E293B]">Purchase Value / Cost Price (৳)</Label>
+                    <FieldInfo text="Wholesale procurement or manufacturing cost paid for this product. Used to calculate gross profit." />
+                  </div>
+                  <span className="text-[10px] text-slate-400 font-semibold">Cost of Goods</span>
+                </div>
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-xs">
+                    ৳
+                  </span>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    value={purchasePrice}
+                    onChange={(e) => setPurchasePrice(e.target.value)}
+                    placeholder="850"
+                    className="pl-7 h-10 text-xs sm:text-sm bg-white border-[#E2E8F0] rounded-xl text-slate-700"
+                  />
+                </div>
+              </div>
+
+              {/* Real-time Gross Profit & Margin Card */}
+              {profitStats && (
+                <div
+                  className={`p-3.5 rounded-xl border transition-all ${
+                    profitStats.isLoss
+                      ? 'bg-rose-50/70 border-rose-200'
+                      : profitStats.isBreakEven
+                      ? 'bg-amber-50/70 border-amber-200'
+                      : 'bg-emerald-50/70 border-emerald-200'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                      {profitStats.isLoss ? (
+                        <TrendingDown className="h-4 w-4 text-rose-600" />
+                      ) : (
+                        <TrendingUp className="h-4 w-4 text-emerald-600" />
+                      )}
+                      Gross Profit Calculation
+                    </span>
+                    <span
+                      className={`text-[11px] font-black px-2 py-0.5 rounded-full border ${
+                        profitStats.isLoss
+                          ? 'bg-rose-100 text-rose-800 border-rose-200'
+                          : profitStats.isBreakEven
+                          ? 'bg-amber-100 text-amber-800 border-amber-200'
+                          : 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                      }`}
+                    >
+                      {profitStats.isLoss ? '⚠️ Sale at a Loss' : profitStats.isBreakEven ? '⚖️ Break-even' : '✅ Profitable'}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 mt-2.5 pt-2 border-t border-slate-200/60">
+                    <div>
+                      <span className="text-[10px] uppercase font-bold text-slate-500 block">Gross Profit</span>
+                      <span
+                        className={`text-base font-extrabold ${
+                          profitStats.isLoss
+                            ? 'text-rose-600'
+                            : profitStats.isBreakEven
+                            ? 'text-amber-700'
+                            : 'text-emerald-700'
+                        }`}
+                      >
+                        {profitStats.grossProfit > 0 ? '+' : ''}৳{profitStats.grossProfit.toFixed(2)}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] uppercase font-bold text-slate-500 block">Gross Margin</span>
+                      <span
+                        className={`text-base font-extrabold ${
+                          profitStats.isLoss
+                            ? 'text-rose-600'
+                            : profitStats.isBreakEven
+                            ? 'text-amber-700'
+                            : 'text-emerald-700'
+                        }`}
+                      >
+                        {profitStats.margin.toFixed(1)}%
+                      </span>
+                      <span className="text-[10px] text-slate-500 ml-1">({profitStats.markup.toFixed(1)}% markup)</span>
+                    </div>
+                  </div>
+
+                  {profitStats.isLoss && !allowLossSale && (
+                    <div className="mt-2.5 p-2 rounded-lg bg-rose-100/80 border border-rose-200 text-[11px] text-rose-900 flex items-start gap-1.5">
+                      <AlertTriangle className="h-3.5 w-3.5 text-rose-600 shrink-0 mt-0.5" />
+                      <span>
+                        <strong>Sales Value is less than Purchase Value:</strong> You cannot save this product unless you raise the Sales Price or toggle on <em>"Allow Sale Below Purchase Value"</em> below.
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Product Level Parameter: Allow Sale Below Purchase Value */}
+              <div className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2">
+                <div className="flex items-center justify-between">
+                  <div className="space-y-0.5 pr-2">
+                    <Label className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                      <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />
+                      Allow Sale Below Purchase Value
+                    </Label>
+                    <p className="text-[11px] text-slate-500 leading-tight">
+                      Permit selling this product at a clearance or liquidation discount where Sales Price is lower than Purchase Cost.
+                    </p>
+                  </div>
+                  <Switch checked={allowLossSale} onCheckedChange={setAllowLossSale} />
+                </div>
+                {allowLossSale && (
+                  <div className="text-[11px] font-semibold text-amber-800 bg-amber-50 px-2 py-1 rounded border border-amber-200 flex items-center gap-1">
+                    <span>⚠️ Loss/Clearance sale parameter enabled for this product.</span>
+                  </div>
+                )}
               </div>
 
               {/* Compare Price */}
@@ -1045,7 +1855,7 @@ export function ProductFormView({
             </div>
 
             {/* CARD 5: MEDIA & GALLERY */}
-            <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-xs p-5 sm:p-6 space-y-4">
+            <div id="sec-gallery" className="scroll-mt-24 bg-white rounded-2xl border border-[#E2E8F0] shadow-xs p-5 sm:p-6 space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-[#E2E8F0]">
                 <div className="flex items-center gap-2">
                   <div className="w-8 h-8 rounded-lg bg-[#F0F9FF] text-[#0284C7] flex items-center justify-center">
@@ -1159,11 +1969,20 @@ export function ProductFormView({
                   type="button"
                   variant="outline"
                   size="sm"
+                  onClick={() => setMediaPickerOpen(true)}
+                  className="flex-1 h-8 text-xs border-sky-300 text-sky-700 bg-sky-50/70 hover:bg-sky-100 font-semibold"
+                >
+                  <ImageIcon className="h-3.5 w-3.5 mr-1 text-sky-600" /> Media Library
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
                   onClick={() => fileInputRef.current?.click()}
                   disabled={uploadingImages}
                   className="flex-1 h-8 text-xs border-[#E2E8F0] text-slate-700 hover:bg-slate-50"
                 >
-                  <Upload className="h-3.5 w-3.5 mr-1" /> Upload Files
+                  <Upload className="h-3.5 w-3.5 mr-1" /> Upload
                 </Button>
                 <Button
                   type="button"
@@ -1172,7 +1991,7 @@ export function ProductFormView({
                   onClick={handleAddRandomImages}
                   className="h-8 text-xs text-[#0284C7] hover:bg-sky-50"
                 >
-                  <Sparkles className="h-3.5 w-3.5 mr-1" /> Demo Photos
+                  <Sparkles className="h-3.5 w-3.5 mr-1" /> Demo
                 </Button>
               </div>
 
@@ -1193,7 +2012,7 @@ export function ProductFormView({
             </div>
 
             {/* CARD 6: MERCHANDISING & BADGES */}
-            <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-xs p-5 sm:p-6 space-y-4">
+            <div id="sec-promotions" className="scroll-mt-24 bg-white rounded-2xl border border-[#E2E8F0] shadow-xs p-5 sm:p-6 space-y-4">
               <div className="flex items-center gap-2 pb-3 border-b border-[#E2E8F0]">
                 <div className="w-8 h-8 rounded-lg bg-[#F0F9FF] text-[#0284C7] flex items-center justify-center">
                   <Tag className="h-4 w-4" />
@@ -1201,17 +2020,47 @@ export function ProductFormView({
                 <h2 className="text-sm font-bold text-[#1E293B]">Promotions &amp; Badges</h2>
               </div>
 
-              {/* Flash Sale Toggle */}
-              <div className="flex items-center justify-between p-3 bg-amber-50/60 border border-amber-200 rounded-xl">
-                <div>
-                  <div className="flex items-center">
-                    <Label className="text-xs font-bold text-amber-950">Flash Sale Deal</Label>
-                    <FieldInfo text="Puts this product into the home page Flash Sale mega section with countdown timer." />
+              {/* Flash Sale Toggle with Dynamic Offer Validation */}
+              {(() => {
+                const parsedP = parseFloat(price) || 0
+                const parsedC = comparePrice ? parseFloat(comparePrice) : 0
+                const hasDiscountDeal = parsedC > parsedP && parsedP > 0
+                return (
+                  <div className={`p-3 border rounded-xl transition ${
+                    isFlashSale && !hasDiscountDeal
+                      ? 'bg-amber-50/80 border-amber-300'
+                      : 'bg-amber-50/50 border-amber-200'
+                  }`}>
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <div className="flex items-center">
+                          <Label className="text-xs font-bold text-amber-950">Flash Sale Deal Offer</Label>
+                          <FieldInfo text="Feature this product in the homepage Flash Sale section with a live timer. Requires an active discount offer (Compare Price higher than Selling Price)." />
+                        </div>
+                        <span className="text-[11px] text-amber-800 font-medium">
+                          {hasDiscountDeal
+                            ? `Active promotional deal: -${Math.round(((parsedC - parsedP) / parsedC) * 100)}% discount`
+                            : 'Requires a regular/compare price higher than selling price'}
+                        </span>
+                      </div>
+                      <Switch
+                        checked={isFlashSale}
+                        onCheckedChange={(checked) => {
+                          if (checked && !hasDiscountDeal) {
+                            toast.info('To show a FLASH badge, set a Regular/Compare Price higher than Selling Price in Section 3.')
+                          }
+                          setIsFlashSale(checked)
+                        }}
+                      />
+                    </div>
+                    {isFlashSale && !hasDiscountDeal && (
+                      <p className="mt-2 text-[11px] text-amber-900 bg-amber-100/90 px-2.5 py-1 rounded-md">
+                        ℹ️ Flash Sale is enabled, but no discount offer is set (Regular Price must be &gt; ৳{price || '0'}). The FLASH badge will dynamically appear once a discount offer is configured.
+                      </p>
+                    )}
                   </div>
-                  <span className="text-[11px] text-amber-800 font-medium">Eligible for homepage deal section</span>
-                </div>
-                <Switch checked={isFlashSale} onCheckedChange={setIsFlashSale} />
-              </div>
+                )
+              })()}
 
               {/* Featured Products Toggle */}
               <div className="flex items-center justify-between p-3 bg-sky-50/60 border border-sky-200 rounded-xl">
@@ -1246,8 +2095,9 @@ export function ProductFormView({
               </Button>
             </div>
           </div>
-        </form>
-      </div>
+        </div>
+      </form>
+    </div>
 
       {/* QUICK CATEGORY CREATION MODAL */}
       <Dialog open={quickCatOpen} onOpenChange={setQuickCatOpen}>
@@ -1292,6 +2142,17 @@ export function ProductFormView({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* MEDIA LIBRARY PICKER MODAL */}
+      <MediaPickerModal
+        open={mediaPickerOpen}
+        onClose={() => setMediaPickerOpen(false)}
+        onAttach={(selectedUrls) => {
+          setImages((prev) => [...prev, ...selectedUrls])
+          toast.success(`Attached ${selectedUrls.length} image(s) to product gallery!`)
+        }}
+        multiple
+      />
     </div>
   )
 }

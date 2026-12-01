@@ -5,8 +5,15 @@ import { z } from 'zod'
 // ==========================================
 
 export const CreateOrderItemSchema = z.object({
-  productId: z.string().min(1, 'Product ID is required'),
+  productId: z.string().optional().nullable(),
   quantity: z.coerce.number().int().positive('Quantity must be at least 1'),
+  isBundle: z.boolean().optional(),
+  bundleConfigId: z.string().optional().nullable(),
+  bundleName: z.string().optional().nullable(),
+  bundlePrice: z.coerce.number().optional().nullable(),
+  bundleOriginalPrice: z.coerce.number().optional().nullable(),
+  bundleDiscountPercent: z.coerce.number().optional().nullable(),
+  bundleItems: z.any().optional().nullable(),
 })
 
 export const CreateOrderSchema = z.object({
@@ -19,6 +26,9 @@ export const CreateOrderSchema = z.object({
   deliveryLocation: z.string().optional(),
   deliveryHubName: z.string().optional(),
   shipping: z.coerce.number().min(0).optional(),
+  couponCode: z.string().max(50).optional().nullable(),
+  discount: z.coerce.number().min(0).optional().default(0),
+  affiliateCode: z.string().max(50).optional().nullable(),
 })
 
 export type CreateOrderInput = z.infer<typeof CreateOrderSchema>
@@ -32,6 +42,8 @@ export const UpdateOrderSchema = z.object({
   deliveryHubName: z.string().optional(),
   shipping: z.coerce.number().min(0).optional(),
   address: z.string().optional(),
+  cancelReason: z.string().optional(),
+  refundStatus: z.enum(['NONE', 'REQUESTED', 'APPROVED', 'REJECTED', 'REFUNDED']).optional(),
 })
 
 export type UpdateOrderInput = z.infer<typeof UpdateOrderSchema>
@@ -42,11 +54,16 @@ export type UpdateOrderInput = z.infer<typeof UpdateOrderSchema>
 
 export interface OrderItemDTO {
   id: string
-  productId: string
+  productId?: string | null
   name: string
   price: number
   quantity: number
   image: string
+  isBundle?: boolean
+  bundleConfigId?: string | null
+  bundleDiscountPercent?: number | null
+  bundleDiscountAmount?: number | null
+  bundleItems?: any[] | null
 }
 
 export interface OrderUserSummaryDTO {
@@ -61,6 +78,10 @@ export interface OrderDTO {
   orderNumber: string
   subtotal: number
   shipping: number
+  discount?: number
+  couponCode?: string | null
+  affiliateId?: string | null
+  affiliateCommission?: number | null
   total: number
   status: 'PENDING' | 'CONFIRMED' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED'
   paymentStatus: 'UNPAID' | 'PAID' | 'FAILED' | 'REFUNDED'
@@ -72,6 +93,8 @@ export interface OrderDTO {
   deliveryChannel?: string
   deliveryLocation?: string
   deliveryHubName?: string
+  cancelReason?: string | null
+  refundStatus?: string | null
   createdAt: string
   items?: OrderItemDTO[]
   user?: OrderUserSummaryDTO
@@ -100,6 +123,10 @@ export function toOrderDTO(raw: any): OrderDTO {
     orderNumber: raw.orderNumber,
     subtotal: Number(raw.subtotal),
     shipping: Number(raw.shipping),
+    discount: raw.discount !== undefined && raw.discount !== null ? Number(raw.discount) : 0,
+    couponCode: raw.couponCode || null,
+    affiliateId: raw.affiliateId || null,
+    affiliateCommission: raw.affiliateCommission !== undefined && raw.affiliateCommission !== null ? Number(raw.affiliateCommission) : null,
     total: Number(raw.total),
     status: raw.status,
     paymentStatus: raw.paymentStatus,
@@ -111,15 +138,32 @@ export function toOrderDTO(raw: any): OrderDTO {
     deliveryChannel,
     deliveryLocation: deliveryLocation || undefined,
     deliveryHubName: deliveryHubName || undefined,
+    cancelReason: raw.cancelReason || null,
+    refundStatus: raw.refundStatus || null,
     createdAt: new Date(raw.createdAt).toISOString(),
-    items: raw.items?.map((it: any) => ({
-      id: it.id,
-      productId: it.productId,
-      name: it.name,
-      price: Number(it.price),
-      quantity: Number(it.quantity),
-      image: it.image || '',
-    })),
+    items: raw.items?.map((it: any) => {
+      let parsedBundleItems: any = null
+      if (it.bundleItems) {
+        try {
+          parsedBundleItems = typeof it.bundleItems === 'string' ? JSON.parse(it.bundleItems) : it.bundleItems
+        } catch {
+          parsedBundleItems = null
+        }
+      }
+      return {
+        id: it.id,
+        productId: it.productId,
+        name: it.name,
+        price: Number(it.price),
+        quantity: Number(it.quantity),
+        image: it.image || '',
+        isBundle: Boolean(it.isBundle),
+        bundleConfigId: it.bundleConfigId || null,
+        bundleDiscountPercent: it.bundleDiscountPercent ? Number(it.bundleDiscountPercent) : null,
+        bundleDiscountAmount: it.bundleDiscountAmount ? Number(it.bundleDiscountAmount) : null,
+        bundleItems: parsedBundleItems,
+      }
+    }),
     user: raw.user
       ? {
           name: raw.user.name,

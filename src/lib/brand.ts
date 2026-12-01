@@ -24,7 +24,7 @@ export const BRAND = {
   footerNote: 'Built for demonstration purposes. Not affiliated with any real e-commerce site.',
 
   /** Top promo bar text (above the search bar in the header) */
-  promoBarText: 'Save more with our App — Download now! 📱',
+  promoBarText: '',
 
   /** Contact phone shown in the top promo bar (right side) */
   contactPhone: '+880 9678 123 456',
@@ -62,7 +62,8 @@ export interface HeroSlide {
   title: string
   subtitle: string
   ctaLabel: string
-  ctaSearchQuery?: string
+  ctaUrl?: string         // target redirect URL (e.g. '/flash-sale', '/products/123', 'https://...')
+  ctaSearchQuery?: string // fallback search query if no ctaUrl is specified
   gradient: string  // tailwind gradient classes, e.g., 'from-sky-500 to-cyan-500'
   image?: string    // optional image URL; if present, used as background image
   tag?: string      // optional badge/tag e.g. '🎁 Mega Bonanza'

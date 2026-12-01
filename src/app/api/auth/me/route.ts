@@ -22,6 +22,13 @@ export async function GET() {
         address: true,
         storeName: true,
         avatar: true,
+        shopSlug: true,
+        shopBanner: true,
+        shopBio: true,
+        affiliateCode: true,
+        affiliateBalance: true,
+        affiliateCommissionRate: true,
+        referredById: true,
         createdAt: true,
       },
     })

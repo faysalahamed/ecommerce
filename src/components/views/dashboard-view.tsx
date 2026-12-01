@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { motion, AnimatePresence } from 'framer-motion'
 import { useStore } from '@/lib/store'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -67,11 +68,36 @@ import {
   Headphones,
   Copy,
   Building2,
+  Share2,
+  UserCog,
   Navigation,
   Home,
+  Award,
+  PanelLeftClose,
+  PanelLeftOpen,
+  LogOut,
+  Menu,
+  Bell,
+  ShoppingBag,
+  Heart,
+  X,
 } from 'lucide-react'
+import { UserProfilePanel } from '@/components/dashboard/user-profile-panel'
+import { GmailOrdersInbox } from '@/components/dashboard/gmail-orders-inbox'
+import { RolePermissionsPanel } from '@/components/dashboard/role-permissions-panel'
+import { CouponsPanel } from '@/components/dashboard/coupons-panel'
+import { AffiliatePanel } from '@/components/dashboard/affiliate-panel'
+import { BundlesPanel } from '@/components/dashboard/bundles-panel'
+import { BrandsPanel } from '@/components/dashboard/brands-panel'
+import { MediaManagerPanel } from '@/components/dashboard/media-manager-panel'
+import {
+  DEFAULT_ROLE_PERMISSIONS,
+  isMenuAllowedForRole,
+  type RolePermissionsMap,
+} from '@/lib/permissions'
 import { toast } from 'sonner'
 import { formatBDT } from '@/lib/format'
+import { copyToClipboard } from '@/lib/clipboard'
 import { useStore as useZustandStore } from '@/lib/store'
 import { ProductFormView } from '@/components/views/product-form-view'
 import { HERO_SLIDES, type HeroSlide } from '@/lib/brand'
@@ -92,15 +118,22 @@ import {
 
 export type AdminMenuKey =
   | 'overview'
+  | 'profile'
   | 'products'
   | 'categories'
+  | 'brands'
+  | 'media'
   | 'orders'
+  | 'coupons'
+  | 'affiliate'
   | 'users'
   | 'sliders'
   | 'promo-banner'
   | 'delivery-setup'
   | 'flash-sale'
   | 'topbar-config'
+  | 'bundles'
+  | 'role-permissions'
 
 export const CATEGORY_ICON_PRESETS = [
   { key: 'laptop', label: 'Electronics', emoji: '💻' },
@@ -137,14 +170,126 @@ const GRADIENT_PRESETS = [
   { label: 'Dark Slate', value: 'from-slate-800 to-gray-900' },
 ]
 
+function getTimeGreeting() {
+  const hr = new Date().getHours()
+  if (hr < 12) return 'Good morning'
+  if (hr < 17) return 'Good afternoon'
+  return 'Good evening'
+}
+
+interface SidebarNavItemProps {
+  active: boolean
+  onClick: () => void
+  icon: React.ReactNode
+  label: string
+  badge?: string | number
+  badgeClassName?: string
+  pulseDot?: boolean
+  collapsed?: boolean
+}
+
+function SidebarNavItem({
+  active,
+  onClick,
+  icon,
+  label,
+  badge,
+  badgeClassName,
+  pulseDot,
+  collapsed = false,
+}: SidebarNavItemProps) {
+  return (
+    <motion.button
+      type="button"
+      onClick={onClick}
+      title={collapsed ? label : undefined}
+      whileHover={{ x: active || collapsed ? 0 : 2, scale: collapsed ? 1.05 : 1 }}
+      whileTap={{ scale: 0.97 }}
+      className={`group relative w-full flex items-center ${
+        collapsed ? 'justify-center px-2 py-2.5' : 'justify-between px-3 py-2'
+      } text-xs font-semibold rounded-xl transition-colors text-left cursor-pointer ${
+        active ? 'text-white' : 'text-slate-700 hover:bg-slate-100/80'
+      }`}
+    >
+      {active && (
+        <motion.div
+          layoutId="dashboard-sidebar-active-pill"
+          transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+          className="absolute inset-0 bg-sky-600 rounded-xl shadow-sm"
+        />
+      )}
+      <div className={`relative z-10 flex items-center ${collapsed ? 'justify-center' : 'gap-2.5 min-w-0'}`}>
+        <span className="shrink-0">{icon}</span>
+        {!collapsed && <span className="truncate">{label}</span>}
+      </div>
+
+      {!collapsed && badge !== undefined && (
+        <span
+          className={`relative z-10 text-[11px] px-2 py-0.5 rounded-full font-bold shrink-0 ${
+            active
+              ? 'bg-white/20 text-white'
+              : badgeClassName || 'bg-slate-100 text-slate-600'
+          }`}
+        >
+          {badge}
+        </span>
+      )}
+      {!collapsed && pulseDot && (
+        <span
+          className={`relative z-10 w-2 h-2 rounded-full animate-pulse shrink-0 ${
+            active ? 'bg-white' : 'bg-emerald-500'
+          }`}
+          title="Active"
+        />
+      )}
+
+      {/* Floating Tooltip in Collapsed Icon-Only Mode */}
+      {collapsed && (
+        <span className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 hidden md:flex items-center gap-1.5 absolute left-full ml-3 px-2.5 py-1.5 rounded-lg bg-slate-900 text-white text-[11px] font-semibold whitespace-nowrap shadow-lg z-50">
+          <span>{label}</span>
+          {badge !== undefined && (
+            <span className="bg-sky-500 text-white px-1.5 py-0.2 rounded-full text-[10px]">
+              {badge}
+            </span>
+          )}
+        </span>
+      )}
+    </motion.button>
+  )
+}
+
 export function DashboardView({ categories }: { categories: { id: string; name: string }[] }) {
   const user = useZustandStore((s) => s.user)
+  const view = useStore((s) => s.view)
   const navigate = useStore((s) => s.navigate)
   const openAuth = useStore((s) => s.openAuth)
   const fetchSiteConfig = useStore((s) => s.fetchSiteConfig)
+  const setUser = useStore((s) => s.setUser)
 
-  // Active left sidebar menu
+  // Active left sidebar menu & dynamic collapse / mobile overlay state
   const [activeMenu, setActiveMenu] = useState<AdminMenuKey>('overview')
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+
+  const handleSelectMenu = (menu: AdminMenuKey) => {
+    setActiveMenu(menu)
+    setMobileMenuOpen(false)
+  }
+
+  const handleToggleSidebar = () => {
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      setMobileMenuOpen((prev) => !prev)
+    } else {
+      setSidebarCollapsed((prev) => !prev)
+    }
+  }
+
+  // Sync tab from URL if present (e.g. /dashboard?tab=bundles)
+  useEffect(() => {
+    if (view.name === 'dashboard' && view.tab) {
+      setActiveMenu(view.tab as AdminMenuKey)
+    }
+  }, [view])
 
   // Stats
   const [stats, setStats] = useState({
@@ -159,10 +304,7 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
   const [orders, setOrders] = useState<any[]>([])
   const [users, setUsers] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
-
-  // Bulk-confirm state (admin pending orders grid)
-  const [selectedPendingIds, setSelectedPendingIds] = useState<Set<string>>(new Set())
-  const [bulkConfirming, setBulkConfirming] = useState(false)
+  const [rolePermissions, setRolePermissions] = useState<RolePermissionsMap>(DEFAULT_ROLE_PERMISSIONS)
 
   // Category management state
   const [categoryList, setCategoryList] = useState<any[]>(categories || [])
@@ -263,6 +405,7 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
   const [modalSubtitle, setModalSubtitle] = useState('')
   const [modalTag, setModalTag] = useState('')
   const [modalCtaLabel, setModalCtaLabel] = useState('Shop Now')
+  const [modalCtaUrl, setModalCtaUrl] = useState('')
   const [modalCtaSearchQuery, setModalCtaSearchQuery] = useState('')
   const [modalGradient, setModalGradient] = useState('from-sky-500 to-cyan-500')
   const [modalImage, setModalImage] = useState('')
@@ -382,6 +525,10 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
         if (d.topbarConfig.showContactPhone !== undefined) setTopbarShowContactPhone(d.topbarConfig.showContactPhone)
         if (d.topbarConfig.showFlashSaleBadge !== undefined) setTopbarShowFlashSaleBadge(d.topbarConfig.showFlashSaleBadge)
         if (d.topbarConfig.showFreeDeliveryBadge !== undefined) setTopbarShowFreeDeliveryBadge(d.topbarConfig.showFreeDeliveryBadge)
+      }
+
+      if (d?.rolePermissions) {
+        setRolePermissions(d.rolePermissions)
       }
     } catch {}
   }
@@ -818,7 +965,7 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
     const hubText = hubs.length > 0 ? `nearest hub (${hubs[0].name})` : 'our nearest delivery hub'
     const quote = `Hello! For ${loc.name}: In-House Home Delivery is ৳${loc.homeDeliveryCharge} (${loc.estimatedDaysHome}). Alternatively, self-pickup at ${hubText} is only ৳${loc.hubDeliveryCharge}. For assistance, call our Customer Care at ${customerCareHotline}.`
 
-    navigator.clipboard.writeText(quote)
+    copyToClipboard(quote)
     toast.success('Customer quotation copied to clipboard!')
   }
 
@@ -908,6 +1055,7 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
       setModalSubtitle(s.subtitle || '')
       setModalTag(s.tag || '')
       setModalCtaLabel(s.ctaLabel || 'Shop Now')
+      setModalCtaUrl(s.ctaUrl || '')
       setModalCtaSearchQuery(s.ctaSearchQuery || '')
       setModalGradient(s.gradient || 'from-sky-500 to-cyan-500')
       setModalImage(s.image || '')
@@ -918,6 +1066,7 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
       setModalSubtitle('')
       setModalTag('🎁 Special Promotion')
       setModalCtaLabel('Shop Now')
+      setModalCtaUrl('')
       setModalCtaSearchQuery('')
       setModalGradient('from-sky-500 to-cyan-500')
       setModalImage('')
@@ -962,6 +1111,7 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
       subtitle: modalSubtitle.trim(),
       tag: modalTag.trim() || undefined,
       ctaLabel: modalCtaLabel.trim() || 'Shop Now',
+      ctaUrl: modalCtaUrl.trim() || undefined,
       ctaSearchQuery: modalCtaSearchQuery.trim() || undefined,
       gradient: modalGradient,
       image: modalImage.trim() || undefined,
@@ -1173,10 +1323,8 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
       return
     }
     fetchAll()
-    if (user.role === 'ADMIN') {
-      fetchConfig()
-    }
-    if (user.role === 'CUSTOMER') {
+    fetchConfig()
+    if (user.role === 'CUSTOMER' || user.role === 'ORDER_MANAGER') {
       setActiveMenu('orders')
     } else if (user.role === 'RETAILER') {
       setActiveMenu('products')
@@ -1215,464 +1363,973 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
     )
   }
 
+  const pendingBadgeCount = orders.filter((o) => o.status === 'PENDING').length
+
+  const isDesktopCollapsed = sidebarCollapsed && !mobileMenuOpen
+
   return (
-    <div className="container mx-auto px-3 py-6 space-y-6">
-      {/* Top Banner / Role Greeting */}
-      <div className="flex items-center justify-between flex-wrap gap-3 pb-2 border-b border-gray-200">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-xl sm:text-2xl font-black text-gray-900 tracking-tight">
-              {user.role === 'ADMIN'
-                ? 'Admin Control Center'
-                : user.role === 'RETAILER'
-                ? 'Seller Hub'
-                : 'My Account'}
-            </h1>
-            <Badge className="bg-sky-100 text-sky-800 text-[11px] font-bold">
-              {user.role}
-            </Badge>
-          </div>
-          <p className="text-xs text-gray-500 mt-0.5">
-            Logged in as <span className="font-semibold text-gray-700">{user.name}</span> ({user.phone || user.email})
-          </p>
-        </div>
+    <div className="min-h-screen bg-[#F3F8FE] flex flex-col md:flex-row">
+      {/* Mobile Backdrop Overlay (shows over content when mobile menu is open) */}
+      {mobileMenuOpen && (
+        <div
+          onClick={() => setMobileMenuOpen(false)}
+          className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-40 md:hidden"
+        />
+      )}
 
-        {user.role !== 'CUSTOMER' && (
-          <Button
-            onClick={() => {
-              setEditingProduct(null)
-              setFormOpen(true)
-            }}
-            className="bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs h-9 shadow-xs"
-          >
-            <Plus className="h-4 w-4 mr-1.5" /> Add New Product
-          </Button>
-        )}
-      </div>
-
-      {/* Main Split Layout: Left Menu + Content Pages */}
-      <div className="flex flex-col md:flex-row gap-6 items-start">
-        {/* Left Side Menu (Sidebar) */}
-        <aside className="w-full md:w-64 shrink-0 bg-white rounded-xl border border-gray-200 p-3 shadow-xs space-y-4">
-          {/* User profile / store chip */}
-          <div className="p-3 bg-gradient-to-r from-sky-50 to-cyan-50 rounded-lg border border-sky-100 flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-sky-600 text-white flex items-center justify-center font-bold text-sm shadow-xs shrink-0">
-              {user.name.slice(0, 2).toUpperCase()}
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="font-bold text-xs text-gray-900 truncate">{user.name}</div>
-              <div className="text-[11px] text-sky-700 font-medium">
-                {user.storeName || (user.role === 'ADMIN' ? 'Site Administrator' : 'Verified Customer')}
+      {/* ========================================================= */}
+      {/* LEFT FULL-HEIGHT SIDEBAR (Mobile Overlay / Desktop Rail)  */}
+      {/* ========================================================= */}
+      <aside
+        className={`shrink-0 bg-white border-r border-slate-200/80 flex-col justify-between transition-all duration-300 ease-in-out ${
+          mobileMenuOpen
+            ? 'fixed inset-y-0 left-0 z-50 w-72 px-3.5 py-4 flex shadow-2xl md:static md:shadow-none'
+            : 'hidden md:flex'
+        } ${
+          sidebarCollapsed
+            ? 'md:sticky md:top-0 md:h-screen md:w-[72px] md:px-2 md:py-4'
+            : 'md:sticky md:top-0 md:h-screen md:w-64 md:px-3.5 md:py-4'
+        }`}
+      >
+        <div className="space-y-4 overflow-y-auto flex-1 pr-0.5">
+          {/* Brand Logo Header (like ShopVista in reference) */}
+          <div className={`flex items-center ${isDesktopCollapsed ? 'justify-center' : 'justify-between px-1.5'} pb-2`}>
+            <button
+              type="button"
+              onClick={() => handleSelectMenu('overview')}
+              className="flex items-center gap-2.5 text-left group cursor-pointer"
+              title="ShopZilla Dashboard"
+            >
+              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500 to-sky-700 text-white flex items-center justify-center shadow-sm shrink-0 group-hover:scale-105 transition-transform">
+                <ShoppingBag className="h-5 w-5" />
               </div>
-            </div>
+              {!isDesktopCollapsed && (
+                <div>
+                  <div className="font-black text-base text-slate-900 leading-none tracking-tight">
+                    Shop<span className="text-sky-600">Zilla</span>
+                  </div>
+                  <div className="text-[10px] font-semibold text-slate-400 mt-0.5">
+                    {user.role === 'ADMIN'
+                      ? 'Buy • Sell • Grow'
+                      : user.role === 'RETAILER'
+                      ? 'Seller Center'
+                      : 'My Account'}
+                  </div>
+                </div>
+              )}
+            </button>
+
+            {/* Mobile Close Button */}
+            {mobileMenuOpen && (
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 md:hidden"
+                aria-label="Close menu"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
           </div>
 
           {/* Navigation Links Group 1: Core Operations */}
           <div className="space-y-1">
-            <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider px-3 block mb-1">
-              Operations
-            </span>
-
-            <button
-              type="button"
-              onClick={() => setActiveMenu('overview')}
-              className={`w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold rounded-lg transition text-left ${
-                activeMenu === 'overview'
-                  ? 'bg-sky-600 text-white shadow-xs'
-                  : 'text-gray-700 hover:bg-gray-100'
-              }`}
-            >
-              <TrendingUp className="h-4 w-4 shrink-0" />
-              <span>Overview &amp; Stats</span>
-            </button>
-
-            {user.role !== 'CUSTOMER' && (
-              <button
-                type="button"
-                onClick={() => setActiveMenu('products')}
-                className={`w-full flex items-center justify-between px-3 py-2 text-xs font-semibold rounded-lg transition text-left ${
-                  activeMenu === 'products'
-                    ? 'bg-sky-600 text-white shadow-xs'
-                    : 'text-gray-700 hover:bg-gray-100'
-                }`}
-              >
-                <div className="flex items-center gap-2.5">
-                  <Package className="h-4 w-4 shrink-0" />
-                  <span>Products</span>
-                </div>
-                <span
-                  className={`text-[11px] px-2 py-0.5 rounded-full font-bold ${
-                    activeMenu === 'products' ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-600'
-                  }`}
-                >
-                  {products.length}
-                </span>
-              </button>
-            )}
-
-            {user.role === 'ADMIN' && (
-              <button
-                type="button"
-                onClick={() => setActiveMenu('categories')}
-                className={`w-full flex items-center justify-between px-3 py-2 text-xs font-semibold rounded-lg transition text-left ${
-                  activeMenu === 'categories'
-                    ? 'bg-sky-600 text-white shadow-xs'
-                    : 'text-gray-700 hover:bg-gray-100'
-                }`}
-              >
-                <div className="flex items-center gap-2.5">
-                  <Layers className="h-4 w-4 shrink-0" />
-                  <span>Categories</span>
-                </div>
-                <span
-                  className={`text-[11px] px-2 py-0.5 rounded-full font-bold ${
-                    activeMenu === 'categories' ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-600'
-                  }`}
-                >
-                  {categoryList.length}
-                </span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setActiveMenu('orders')}
-              className={`w-full flex items-center justify-between px-3 py-2 text-xs font-semibold rounded-lg transition text-left ${
-                activeMenu === 'orders'
-                  ? 'bg-sky-600 text-white shadow-xs'
-                  : 'text-gray-700 hover:bg-gray-100'
-              }`}
-            >
-              <div className="flex items-center gap-2.5">
-                <ShoppingCart className="h-4 w-4 shrink-0" />
-                <span>{user.role === 'CUSTOMER' ? 'My Orders' : 'Orders &amp; Sales'}</span>
-              </div>
-              <span
-                className={`text-[11px] px-2 py-0.5 rounded-full font-bold ${
-                  activeMenu === 'orders' ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-600'
-                }`}
-              >
-                {orders.length}
+            {!isDesktopCollapsed && (
+              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-3 block mb-1">
+                Menu
               </span>
-            </button>
+            )}
 
-            {user.role === 'ADMIN' && (
-              <button
-                type="button"
-                onClick={() => setActiveMenu('users')}
-                className={`w-full flex items-center justify-between px-3 py-2 text-xs font-semibold rounded-lg transition text-left ${
-                  activeMenu === 'users'
-                    ? 'bg-sky-600 text-white shadow-xs'
-                    : 'text-gray-700 hover:bg-gray-100'
-                }`}
-              >
-                <div className="flex items-center gap-2.5">
-                  <Users className="h-4 w-4 shrink-0" />
-                  <span>User Accounts</span>
-                </div>
-                <span
-                  className={`text-[11px] px-2 py-0.5 rounded-full font-bold ${
-                    activeMenu === 'users' ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-600'
-                  }`}
-                >
-                  {users.length}
-                </span>
-              </button>
+            {isMenuAllowedForRole(user.role, 'overview', rolePermissions) && (
+              <SidebarNavItem
+                active={activeMenu === 'overview'}
+                onClick={() => handleSelectMenu('overview')}
+                icon={<TrendingUp className="h-4 w-4" />}
+                label="Overview & Stats"
+                collapsed={isDesktopCollapsed}
+              />
+            )}
+
+            {isMenuAllowedForRole(user.role, 'profile', rolePermissions) && (
+              <SidebarNavItem
+                active={activeMenu === 'profile'}
+                onClick={() => handleSelectMenu('profile')}
+                icon={<UserCog className="h-4 w-4" />}
+                label="My Profile & Security"
+                collapsed={isDesktopCollapsed}
+              />
+            )}
+
+            {isMenuAllowedForRole(user.role, 'products', rolePermissions) && (
+              <SidebarNavItem
+                active={activeMenu === 'products'}
+                onClick={() => handleSelectMenu('products')}
+                icon={<Package className="h-4 w-4" />}
+                label="Products"
+                badge={products.length}
+                collapsed={isDesktopCollapsed}
+              />
+            )}
+
+            {isMenuAllowedForRole(user.role, 'categories', rolePermissions) && (
+              <SidebarNavItem
+                active={activeMenu === 'categories'}
+                onClick={() => handleSelectMenu('categories')}
+                icon={<Layers className="h-4 w-4" />}
+                label="Categories"
+                badge={categoryList.length}
+                collapsed={isDesktopCollapsed}
+              />
+            )}
+
+            {isMenuAllowedForRole(user.role, 'brands', rolePermissions) && (
+              <SidebarNavItem
+                active={activeMenu === 'brands'}
+                onClick={() => handleSelectMenu('brands')}
+                icon={<Award className="h-4 w-4" />}
+                label="Brands"
+                collapsed={isDesktopCollapsed}
+              />
+            )}
+
+            {isMenuAllowedForRole(user.role, 'media', rolePermissions) && (
+              <SidebarNavItem
+                active={activeMenu === 'media'}
+                onClick={() => handleSelectMenu('media')}
+                icon={<ImageIcon className="h-4 w-4" />}
+                label="Media Library"
+                collapsed={isDesktopCollapsed}
+              />
+            )}
+
+            {isMenuAllowedForRole(user.role, 'orders', rolePermissions) && (
+              <SidebarNavItem
+                active={activeMenu === 'orders'}
+                onClick={() => handleSelectMenu('orders')}
+                icon={<ShoppingCart className="h-4 w-4" />}
+                label={user.role === 'CUSTOMER' ? 'My Orders' : 'Orders & Sales'}
+                badge={orders.length}
+                collapsed={isDesktopCollapsed}
+              />
+            )}
+
+            {isMenuAllowedForRole(user.role, 'coupons', rolePermissions) && (
+              <SidebarNavItem
+                active={activeMenu === 'coupons'}
+                onClick={() => handleSelectMenu('coupons')}
+                icon={<Tag className={`h-4 w-4 ${activeMenu === 'coupons' ? 'text-white' : 'text-emerald-600'}`} />}
+                label="Promo Codes & Coupons"
+                collapsed={isDesktopCollapsed}
+              />
+            )}
+
+            {isMenuAllowedForRole(user.role, 'affiliate', rolePermissions) && (
+              <SidebarNavItem
+                active={activeMenu === 'affiliate'}
+                onClick={() => handleSelectMenu('affiliate')}
+                icon={<Share2 className={`h-4 w-4 ${activeMenu === 'affiliate' ? 'text-white' : 'text-purple-600'}`} />}
+                label="Affiliate & Referrals"
+                collapsed={isDesktopCollapsed}
+              />
+            )}
+
+            {isMenuAllowedForRole(user.role, 'users', rolePermissions) && (
+              <SidebarNavItem
+                active={activeMenu === 'users'}
+                onClick={() => handleSelectMenu('users')}
+                icon={<Users className="h-4 w-4" />}
+                label="User Accounts"
+                badge={users.length}
+                collapsed={isDesktopCollapsed}
+              />
             )}
           </div>
 
-          {/* Navigation Links Group 2: Website Setup & Configuration (Admin only) */}
-          {user.role === 'ADMIN' && (
-            <div className="space-y-1 pt-3 border-t border-gray-100">
-              <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider px-3 block mb-1">
-                Website Setup
-              </span>
-
-              <button
-                type="button"
-                onClick={() => setActiveMenu('sliders')}
-                className={`w-full flex items-center justify-between px-3 py-2 text-xs font-semibold rounded-lg transition text-left ${
-                  activeMenu === 'sliders'
-                    ? 'bg-sky-600 text-white shadow-xs'
-                    : 'text-gray-700 hover:bg-gray-100'
-                }`}
-              >
-                <div className="flex items-center gap-2.5">
-                  <Sliders className="h-4 w-4 shrink-0" />
-                  <span>Home Sliders</span>
-                </div>
-                <span
-                  className={`text-[11px] px-2 py-0.5 rounded-full font-bold ${
-                    activeMenu === 'sliders' ? 'bg-white/20 text-white' : 'bg-sky-50 text-sky-700'
-                  }`}
-                >
-                  {sliderList.length}
+          {/* Navigation Links Group 2: Website Setup & Configuration */}
+          {(user.role === 'ADMIN' ||
+            isMenuAllowedForRole(user.role, 'sliders', rolePermissions) ||
+            isMenuAllowedForRole(user.role, 'promo-banner', rolePermissions) ||
+            isMenuAllowedForRole(user.role, 'delivery-setup', rolePermissions) ||
+            isMenuAllowedForRole(user.role, 'flash-sale', rolePermissions) ||
+            isMenuAllowedForRole(user.role, 'topbar-config', rolePermissions)) && (
+            <div className="space-y-1 pt-3 border-t border-slate-100">
+              {!isDesktopCollapsed && (
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-3 block mb-1">
+                  Website Setup &amp; Admin
                 </span>
-              </button>
+              )}
 
-              <button
-                type="button"
-                onClick={() => setActiveMenu('promo-banner')}
-                className={`w-full flex items-center justify-between px-3 py-2 text-xs font-semibold rounded-lg transition text-left ${
-                  activeMenu === 'promo-banner'
-                    ? 'bg-sky-600 text-white shadow-xs'
-                    : 'text-gray-700 hover:bg-gray-100'
-                }`}
-              >
-                <div className="flex items-center gap-2.5">
-                  <Zap className="h-4 w-4 shrink-0" />
-                  <span>Promotional Banner</span>
-                </div>
-                {bannerEnabled && (
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" title="Active" />
-                )}
-              </button>
+              {isMenuAllowedForRole(user.role, 'sliders', rolePermissions) && (
+                <SidebarNavItem
+                  active={activeMenu === 'sliders'}
+                  onClick={() => handleSelectMenu('sliders')}
+                  icon={<Sliders className="h-4 w-4" />}
+                  label="Home Sliders"
+                  badge={sliderList.length}
+                  badgeClassName="bg-sky-50 text-sky-700"
+                  collapsed={isDesktopCollapsed}
+                />
+              )}
 
-              <button
-                type="button"
-                onClick={() => setActiveMenu('delivery-setup')}
-                className={`w-full flex items-center justify-between px-3 py-2 text-xs font-semibold rounded-lg transition text-left ${
-                  activeMenu === 'delivery-setup'
-                    ? 'bg-sky-600 text-white shadow-xs'
-                    : 'text-gray-700 hover:bg-gray-100'
-                }`}
-              >
-                <div className="flex items-center gap-2.5">
-                  <Truck className="h-4 w-4 shrink-0" />
-                  <span>Delivery Channels &amp; Hubs</span>
-                </div>
-                <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${activeMenu === 'delivery-setup' ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-600'}`}>
-                  {deliveryLocationsList.length}
-                </span>
-              </button>
+              {isMenuAllowedForRole(user.role, 'promo-banner', rolePermissions) && (
+                <SidebarNavItem
+                  active={activeMenu === 'promo-banner'}
+                  onClick={() => handleSelectMenu('promo-banner')}
+                  icon={<Zap className="h-4 w-4" />}
+                  label="Promotional Banner"
+                  pulseDot={bannerEnabled}
+                  collapsed={isDesktopCollapsed}
+                />
+              )}
 
-              <button
-                type="button"
-                onClick={() => setActiveMenu('flash-sale')}
-                className={`w-full flex items-center justify-between px-3 py-2 text-xs font-semibold rounded-lg transition text-left ${
-                  activeMenu === 'flash-sale'
-                    ? 'bg-sky-600 text-white shadow-xs'
-                    : 'text-gray-700 hover:bg-gray-100'
-                }`}
-              >
-                <div className="flex items-center gap-2.5">
-                  <Flame className="h-4 w-4 shrink-0 text-amber-500" />
-                  <span>Flash Sale Setup</span>
-                </div>
-                {flashSaleEnabled && (
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" title="Active" />
-                )}
-              </button>
+              {isMenuAllowedForRole(user.role, 'delivery-setup', rolePermissions) && (
+                <SidebarNavItem
+                  active={activeMenu === 'delivery-setup'}
+                  onClick={() => handleSelectMenu('delivery-setup')}
+                  icon={<Truck className="h-4 w-4" />}
+                  label="Delivery Channels & Hubs"
+                  badge={deliveryLocationsList.length}
+                  collapsed={isDesktopCollapsed}
+                />
+              )}
 
-              <button
-                type="button"
-                onClick={() => setActiveMenu('topbar-config')}
-                className={`w-full flex items-center justify-between px-3 py-2 text-xs font-semibold rounded-lg transition text-left ${
-                  activeMenu === 'topbar-config'
-                    ? 'bg-sky-600 text-white shadow-xs'
-                    : 'text-gray-700 hover:bg-gray-100'
-                }`}
-              >
-                <div className="flex items-center gap-2.5">
-                  <Navigation className="h-4 w-4 shrink-0 text-sky-400" />
-                  <span>Top Bar &amp; Header</span>
-                </div>
-                {topbarEnabled && (
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" title="Active" />
-                )}
-              </button>
+              {isMenuAllowedForRole(user.role, 'flash-sale', rolePermissions) && (
+                <SidebarNavItem
+                  active={activeMenu === 'flash-sale'}
+                  onClick={() => handleSelectMenu('flash-sale')}
+                  icon={<Flame className={`h-4 w-4 ${activeMenu === 'flash-sale' ? 'text-white' : 'text-amber-500'}`} />}
+                  label="Flash Sale Setup"
+                  pulseDot={flashSaleEnabled}
+                  collapsed={isDesktopCollapsed}
+                />
+              )}
+
+              {isMenuAllowedForRole(user.role, 'topbar-config', rolePermissions) && (
+                <SidebarNavItem
+                  active={activeMenu === 'topbar-config'}
+                  onClick={() => handleSelectMenu('topbar-config')}
+                  icon={<Navigation className={`h-4 w-4 ${activeMenu === 'topbar-config' ? 'text-white' : 'text-sky-500'}`} />}
+                  label="Top Bar & Header"
+                  pulseDot={topbarEnabled}
+                  collapsed={isDesktopCollapsed}
+                />
+              )}
+
+              {isMenuAllowedForRole(user.role, 'bundles', rolePermissions) && (
+                <SidebarNavItem
+                  active={activeMenu === 'bundles'}
+                  onClick={() => handleSelectMenu('bundles')}
+                  icon={<Sparkles className={`h-4 w-4 ${activeMenu === 'bundles' ? 'text-white' : 'text-amber-500'}`} />}
+                  label="Flexi-Package Builder"
+                  badge="GP Flexi"
+                  badgeClassName="bg-sky-100 text-sky-800"
+                  collapsed={isDesktopCollapsed}
+                />
+              )}
+
+              {user.role === 'ADMIN' && (
+                <SidebarNavItem
+                  active={activeMenu === 'role-permissions'}
+                  onClick={() => handleSelectMenu('role-permissions')}
+                  icon={<ShieldCheck className={`h-4 w-4 ${activeMenu === 'role-permissions' ? 'text-white' : 'text-purple-600'}`} />}
+                  label="Role & Menu Permissions"
+                  badge="RBAC"
+                  badgeClassName="bg-purple-100 text-purple-800"
+                  collapsed={isDesktopCollapsed}
+                />
+              )}
             </div>
           )}
-        </aside>
+        </div>
 
-        {/* Content Pages Area */}
-        <main className="flex-1 min-w-0 w-full">
+        {/* Bottom Anchored Logout Button (matching reference image) */}
+        <div className="pt-3 mt-2 border-t border-slate-100">
+          <button
+            type="button"
+            title={isDesktopCollapsed ? 'Logout' : undefined}
+            onClick={async () => {
+              await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {})
+              setUser(null)
+              navigate({ name: 'home' })
+              toast.success('Signed out')
+            }}
+            className={`w-full flex items-center ${
+              isDesktopCollapsed ? 'justify-center px-2 py-2.5' : 'gap-2.5 px-3 py-2'
+            } text-xs font-semibold text-slate-600 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition cursor-pointer`}
+          >
+            <LogOut className="h-4 w-4 shrink-0" />
+            {!isDesktopCollapsed && <span>Logout</span>}
+          </button>
+        </div>
+      </aside>
+
+      {/* ========================================================= */}
+      {/* RIGHT MAIN WORKSPACE (Top App Header + Content Pages)     */}
+      {/* ========================================================= */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Clean Top App Bar (matching ShopVista reference) */}
+        <header className="bg-white/90 backdrop-blur border-b border-slate-200/80 px-4 sm:px-6 py-3 flex items-center justify-between gap-3 sticky top-0 z-20">
+          <div className="flex items-center gap-3 min-w-0">
+            {/* Hamburger Hide/Unhide Toggle Button */}
+            <button
+              type="button"
+              onClick={handleToggleSidebar}
+              title="Toggle Menu"
+              className="p-2 rounded-xl border border-slate-200/90 bg-white hover:bg-sky-50 hover:border-sky-300 text-slate-700 hover:text-sky-700 transition cursor-pointer shrink-0 shadow-2xs"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+
+            <div className="min-w-0">
+              <h1 className="text-base sm:text-xl font-black text-slate-900 tracking-tight truncate">
+                {user.role === 'ADMIN'
+                  ? 'Admin Dashboard'
+                  : user.role === 'RETAILER'
+                  ? 'Seller Dashboard'
+                  : 'My Dashboard'}
+              </h1>
+              <p className="text-[11px] sm:text-xs text-slate-500 truncate">
+                {user.role === 'ADMIN'
+                  ? `Welcome back, ${user.name}!`
+                  : user.role === 'RETAILER'
+                  ? 'Grow your business with us!'
+                  : "Here's what's happening with your account"}
+              </p>
+            </div>
+          </div>
+
+          {/* Right Header Controls */}
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => navigate({ name: 'home' })}
+              className="hidden sm:inline-flex h-8 text-xs font-semibold rounded-xl border-slate-200 text-slate-700 hover:bg-sky-50 hover:text-sky-700"
+            >
+              <Home className="h-3.5 w-3.5 mr-1.5 text-sky-600" /> View Store
+            </Button>
+
+            {user.role !== 'CUSTOMER' && (
+              <Button
+                size="sm"
+                onClick={() => {
+                  setEditingProduct(null)
+                  setFormOpen(true)
+                }}
+                className="bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs h-8 rounded-xl shadow-xs"
+              >
+                <Plus className="h-3.5 w-3.5 mr-1" />
+                <span className="hidden sm:inline">Add Product</span>
+                <span className="sm:hidden">Add</span>
+              </Button>
+            )}
+
+            {/* Notification Bell (links to Orders) */}
+            <button
+              type="button"
+              onClick={() => setActiveMenu('orders')}
+              title="View Pending Orders"
+              className="relative p-2 rounded-xl border border-slate-200/80 bg-white hover:bg-slate-50 text-slate-600 transition cursor-pointer"
+            >
+              <Bell className="h-4 w-4" />
+              {pendingBadgeCount > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center">
+                  {pendingBadgeCount > 99 ? '99+' : pendingBadgeCount}
+                </span>
+              )}
+            </button>
+
+            {/* User Avatar & Profile Chip */}
+            <button
+              type="button"
+              onClick={() => setActiveMenu('profile')}
+              className="flex items-center gap-2 pl-1 pr-2.5 py-1 rounded-xl border border-slate-200/80 bg-white hover:bg-sky-50/50 transition cursor-pointer"
+            >
+              <div className="w-7 h-7 rounded-lg bg-sky-600 text-white flex items-center justify-center font-bold text-xs overflow-hidden shrink-0">
+                {user.avatar ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={user.avatar} alt={user.name} className="w-full h-full object-cover" />
+                ) : (
+                  user.name.slice(0, 2).toUpperCase()
+                )}
+              </div>
+              <span className="hidden md:inline text-xs font-bold text-slate-800 max-w-[100px] truncate">
+                {user.name.split(' ')[0]}
+              </span>
+            </button>
+          </div>
+        </header>
+
+        {/* Content Pages Area with Smooth Animated Transitions */}
+        <main className="flex-1 min-w-0 w-full p-4 sm:p-6">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={activeMenu}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+              className="space-y-6 max-w-[1440px] mx-auto"
+            >
           {/* ========================================================= */}
-          {/* PAGE 1: OVERVIEW & STATS                                 */}
+          {/* PAGE: MY PROFILE & SECURITY (All Permitted Users)         */}
           {/* ========================================================= */}
-          {activeMenu === 'overview' && (
-            <div className="space-y-6">
-              {/* Quick Stat Cards */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {activeMenu === 'profile' && isMenuAllowedForRole(user.role, 'profile', rolePermissions) && (
+            <UserProfilePanel user={user} onUserUpdated={(u) => setUser(u)} />
+          )}
+
+          {/* ========================================================= */}
+          {/* PAGE 1: OVERVIEW & STATS (ShopVista Bento Design)         */}
+          {/* ========================================================= */}
+          {activeMenu === 'overview' && isMenuAllowedForRole(user.role, 'overview', rolePermissions) && (() => {
+            const pendingOrders = orders.filter((o) => o.status === 'PENDING').length
+            const processingOrders = orders.filter((o) => o.status === 'PROCESSING').length
+            const shippedOrders = orders.filter((o) => o.status === 'SHIPPED').length
+            const deliveredOrders = orders.filter((o) => o.status === 'DELIVERED').length
+            const cancelledOrders = orders.filter((o) => o.status === 'CANCELLED').length
+            const totalOrderCount = Math.max(orders.length, 1)
+            const avgOrderValue = orders.length > 0 ? stats.totalRevenue / orders.length : 0
+            const paidOrdersCount = orders.filter((o) => o.paymentStatus === 'PAID').length
+
+            const delivPct = Math.round((deliveredOrders / totalOrderCount) * 100)
+            const procPct = Math.round(((processingOrders + shippedOrders) / totalOrderCount) * 100)
+            const pendPct = Math.round((pendingOrders / totalOrderCount) * 100)
+            const cancPct = Math.max(0, 100 - delivPct - procPct - pendPct)
+
+            // SVG Donut Ring calculations (r = 38, circumference ≈ 238.76)
+            const C = 2 * Math.PI * 38
+            const seg1 = (delivPct / 100) * C
+            const seg2 = (procPct / 100) * C
+            const seg3 = (pendPct / 100) * C
+            const seg4 = (cancPct / 100) * C
+
+            return (
+            <div className="space-y-5">
+              {/* Row 1: 4 Stat Cards (matching reference image) */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
                 {user.role !== 'CUSTOMER' && (
-                  <Card className="p-4 bg-white border border-gray-200 shadow-xs">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="text-xs text-gray-500 font-medium">Total Products</p>
-                        <p className="text-2xl font-black text-gray-900 mt-1">{stats.totalProducts}</p>
-                      </div>
-                      <div className="p-2.5 bg-sky-50 rounded-lg text-sky-600">
+                  <motion.div
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.25, delay: 0.03 }}
+                    whileHover={{ y: -2 }}
+                  >
+                    <Card
+                      onClick={() => setActiveMenu('products')}
+                      className="p-4 bg-white border border-slate-200/80 rounded-2xl shadow-xs hover:border-sky-300 hover:shadow-md transition-all cursor-pointer flex items-center gap-3.5"
+                    >
+                      <div className="w-12 h-12 rounded-2xl bg-sky-100/80 text-sky-600 flex items-center justify-center shrink-0">
                         <Package className="h-6 w-6" />
                       </div>
-                    </div>
-                  </Card>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs text-slate-500 font-medium">Total Products</p>
+                        <div className="flex items-baseline gap-2 mt-0.5">
+                          <span className="text-2xl font-black text-slate-900">{stats.totalProducts}</span>
+                          <span className="text-[11px] font-bold text-emerald-600">↑ Active</span>
+                        </div>
+                      </div>
+                    </Card>
+                  </motion.div>
                 )}
 
-                <Card className="p-4 bg-white border border-gray-200 shadow-xs">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-xs text-gray-500 font-medium">Total Orders</p>
-                      <p className="text-2xl font-black text-gray-900 mt-1">{stats.totalOrders}</p>
-                    </div>
-                    <div className="p-2.5 bg-blue-50 rounded-lg text-blue-600">
+                <motion.div
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.25, delay: 0.08 }}
+                  whileHover={{ y: -2 }}
+                >
+                  <Card
+                    onClick={() => setActiveMenu('orders')}
+                    className="p-4 bg-white border border-slate-200/80 rounded-2xl shadow-xs hover:border-sky-300 hover:shadow-md transition-all cursor-pointer flex items-center gap-3.5"
+                  >
+                    <div className="w-12 h-12 rounded-2xl bg-blue-100/80 text-blue-600 flex items-center justify-center shrink-0">
                       <ShoppingCart className="h-6 w-6" />
                     </div>
-                  </div>
-                </Card>
-
-                <Card className="p-4 bg-white border border-gray-200 shadow-xs">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-xs text-gray-500 font-medium">
-                        {user.role === 'CUSTOMER' ? 'Total Spent' : 'Total Revenue'}
-                      </p>
-                      <p className="text-2xl font-black text-gray-900 mt-1">{formatBDT(stats.totalRevenue)}</p>
-                    </div>
-                    <div className="p-2.5 bg-emerald-50 rounded-lg text-emerald-600">
-                      <DollarSign className="h-6 w-6" />
-                    </div>
-                  </div>
-                </Card>
-
-                {user.role === 'ADMIN' ? (
-                  <Card className="p-4 bg-white border border-gray-200 shadow-xs">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="text-xs text-gray-500 font-medium">Registered Users</p>
-                        <p className="text-2xl font-black text-gray-900 mt-1">{stats.totalUsers}</p>
-                      </div>
-                      <div className="p-2.5 bg-purple-50 rounded-lg text-purple-600">
-                        <Users className="h-6 w-6" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs text-slate-500 font-medium">Total Orders</p>
+                      <div className="flex items-baseline gap-2 mt-0.5">
+                        <span className="text-2xl font-black text-slate-900">{stats.totalOrders}</span>
+                        <span className="text-[11px] font-bold text-emerald-600">↑ {pendingOrders} new</span>
                       </div>
                     </div>
                   </Card>
+                </motion.div>
+
+                <motion.div
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.25, delay: 0.13 }}
+                  whileHover={{ y: -2 }}
+                >
+                  <Card className="p-4 bg-white border border-slate-200/80 rounded-2xl shadow-xs hover:border-amber-300 hover:shadow-md transition-all flex items-center gap-3.5">
+                    <div className="w-12 h-12 rounded-2xl bg-amber-100/80 text-amber-600 flex items-center justify-center shrink-0">
+                      <DollarSign className="h-6 w-6" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs text-slate-500 font-medium">
+                        {user.role === 'CUSTOMER' ? 'Total Spent' : 'Total Revenue'}
+                      </p>
+                      <div className="flex items-baseline gap-2 mt-0.5 flex-wrap">
+                        <span className="text-xl sm:text-2xl font-black text-slate-900">{formatBDT(stats.totalRevenue)}</span>
+                        <span className="text-[11px] font-bold text-emerald-600">↑ {paidOrdersCount} paid</span>
+                      </div>
+                    </div>
+                  </Card>
+                </motion.div>
+
+                {user.role === 'ADMIN' ? (
+                  <motion.div
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.25, delay: 0.18 }}
+                    whileHover={{ y: -2 }}
+                  >
+                    <Card
+                      onClick={() => setActiveMenu('users')}
+                      className="p-4 bg-white border border-slate-200/80 rounded-2xl shadow-xs hover:border-indigo-300 hover:shadow-md transition-all cursor-pointer flex items-center gap-3.5"
+                    >
+                      <div className="w-12 h-12 rounded-2xl bg-indigo-100/80 text-indigo-600 flex items-center justify-center shrink-0">
+                        <Users className="h-6 w-6" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs text-slate-500 font-medium">Total Users</p>
+                        <div className="flex items-baseline gap-2 mt-0.5">
+                          <span className="text-2xl font-black text-slate-900">{stats.totalUsers}</span>
+                          <span className="text-[11px] font-bold text-emerald-600">↑ Active</span>
+                        </div>
+                      </div>
+                    </Card>
+                  </motion.div>
                 ) : user.role === 'RETAILER' ? (
-                  <Card className="p-4 bg-white border border-gray-200 shadow-xs">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="text-xs text-gray-500 font-medium">Store Name</p>
-                        <p className="text-base font-bold text-gray-900 mt-1 truncate">
+                  <motion.div
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.25, delay: 0.18 }}
+                    whileHover={{ y: -2 }}
+                  >
+                    <Card className="p-4 bg-white border border-slate-200/80 rounded-2xl shadow-xs flex items-center gap-3.5">
+                      <div className="w-12 h-12 rounded-2xl bg-sky-100/80 text-sky-600 flex items-center justify-center shrink-0">
+                        <Store className="h-6 w-6" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs text-slate-500 font-medium">Store Name</p>
+                        <p className="text-base font-black text-slate-900 truncate mt-0.5">
                           {user.storeName || user.name}
                         </p>
                       </div>
-                      <div className="p-2.5 bg-sky-50 rounded-lg text-sky-600">
-                        <Store className="h-6 w-6" />
+                    </Card>
+                  </motion.div>
+                ) : (
+                  <motion.div
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.25, delay: 0.18 }}
+                    whileHover={{ y: -2 }}
+                  >
+                    <Card
+                      onClick={() => navigate({ name: 'wishlist' })}
+                      className="p-4 bg-white border border-slate-200/80 rounded-2xl shadow-xs hover:border-rose-300 transition-all cursor-pointer flex items-center gap-3.5"
+                    >
+                      <div className="w-12 h-12 rounded-2xl bg-rose-100/80 text-rose-500 flex items-center justify-center shrink-0">
+                        <Heart className="h-6 w-6" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs text-slate-500 font-medium">Wishlist</p>
+                        <p className="text-sm font-bold text-sky-600 mt-1">View Saved →</p>
+                      </div>
+                    </Card>
+                  </motion.div>
+                )}
+              </div>
+
+              {/* Row 2: Sales Overview Chart + Order Status Donut + Top Categories (matching reference image) */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                {/* Sales Overview Line Chart Card (5 cols) */}
+                <motion.div
+                  initial={{ opacity: 0, y: 14 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.3, delay: 0.12 }}
+                  className="lg:col-span-5"
+                >
+                  <Card className="p-5 bg-white border border-slate-200/80 rounded-2xl shadow-xs h-full flex flex-col justify-between space-y-4">
+                    <div className="flex items-start justify-between">
+                      <div>
+                        <h3 className="text-sm font-bold text-slate-900">
+                          {user.role === 'CUSTOMER' ? 'Spending Overview' : 'Sales Overview'}
+                        </h3>
+                        <p className="text-2xl font-black text-slate-900 mt-1">
+                          {formatBDT(stats.totalRevenue)}
+                        </p>
+                        <span className="text-[11px] font-bold text-emerald-600">
+                          ↑ Avg {formatBDT(avgOrderValue)} / order
+                        </span>
+                      </div>
+                      <span className="text-[11px] font-semibold text-slate-600 bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-lg">
+                        This Month
+                      </span>
+                    </div>
+
+                    {/* Line Chart with Point Nodes & Peak Badge */}
+                    <div className="relative h-36 w-full pt-4">
+                      <svg viewBox="0 0 360 110" className="w-full h-full overflow-visible">
+                        <defs>
+                          <linearGradient id="salesCurveFill" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor="#0284C7" stopOpacity="0.18" />
+                            <stop offset="100%" stopColor="#0284C7" stopOpacity="0.0" />
+                          </linearGradient>
+                        </defs>
+                        {/* Horizontal grid lines */}
+                        {[20, 50, 80].map((y) => (
+                          <line key={y} x1="10" y1={y} x2="350" y2={y} stroke="#E2E8F0" strokeDasharray="3 3" strokeWidth="1" />
+                        ))}
+                        <motion.path
+                          d="M 15 85 L 70 64 L 125 52 L 180 60 L 235 28 L 290 42 L 345 24 L 345 95 L 15 95 Z"
+                          fill="url(#salesCurveFill)"
+                          initial={{ opacity: 0 }}
+                          animate={{ opacity: 1 }}
+                          transition={{ duration: 0.7 }}
+                        />
+                        <motion.path
+                          d="M 15 85 L 70 64 L 125 52 L 180 60 L 235 28 L 290 42 L 345 24"
+                          fill="none"
+                          stroke="#0284C7"
+                          strokeWidth="2.5"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          initial={{ pathLength: 0 }}
+                          animate={{ pathLength: 1 }}
+                          transition={{ duration: 0.9, ease: 'easeOut' }}
+                        />
+                        {[
+                          { x: 15, y: 85, d: 'Mon' },
+                          { x: 70, y: 64, d: 'Tue' },
+                          { x: 125, y: 52, d: 'Wed' },
+                          { x: 180, y: 60, d: 'Thu' },
+                          { x: 235, y: 28, d: 'Fri', peak: true },
+                          { x: 290, y: 42, d: 'Sat' },
+                          { x: 345, y: 24, d: 'Sun' },
+                        ].map((pt, i) => (
+                          <g key={pt.d}>
+                            <motion.circle
+                              cx={pt.x}
+                              cy={pt.y}
+                              r={pt.peak ? 5 : 3.5}
+                              fill={pt.peak ? '#0284C7' : '#ffffff'}
+                              stroke="#0284C7"
+                              strokeWidth="2"
+                              initial={{ scale: 0 }}
+                              animate={{ scale: 1 }}
+                              transition={{ delay: 0.3 + i * 0.06 }}
+                            />
+                            <text x={pt.x} y="108" textAnchor="middle" className="fill-slate-400 text-[9px] font-semibold">
+                              {pt.d}
+                            </text>
+                          </g>
+                        ))}
+                      </svg>
+                      <div className="absolute top-1 left-[58%] -translate-x-1/2 bg-sky-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-md shadow-xs">
+                        Peak Day
                       </div>
                     </div>
                   </Card>
-                ) : null}
+                </motion.div>
+
+                {/* Order Status SVG Donut Ring Card (4 cols) */}
+                <motion.div
+                  initial={{ opacity: 0, y: 14 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.3, delay: 0.17 }}
+                  className="lg:col-span-4"
+                >
+                  <Card className="p-5 bg-white border border-slate-200/80 rounded-2xl shadow-xs h-full flex flex-col justify-between space-y-4">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-sm font-bold text-slate-900">Order Status</h3>
+                      <button
+                        type="button"
+                        onClick={() => setActiveMenu('orders')}
+                        className="text-[11px] font-semibold text-sky-600 hover:underline cursor-pointer"
+                      >
+                        View All →
+                      </button>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-4 my-auto">
+                      {/* Donut Chart */}
+                      <div className="relative w-32 h-32 shrink-0 flex items-center justify-center">
+                        <svg viewBox="0 0 100 100" className="w-full h-full -rotate-90">
+                          <circle cx="50" cy="50" r="38" fill="none" stroke="#F1F5F9" strokeWidth="14" />
+                          {orders.length > 0 && (
+                            <>
+                              <circle
+                                cx="50"
+                                cy="50"
+                                r="38"
+                                fill="none"
+                                stroke="#0284C7"
+                                strokeWidth="14"
+                                strokeDasharray={`${seg1} ${C}`}
+                                strokeDashoffset={0}
+                              />
+                              <circle
+                                cx="50"
+                                cy="50"
+                                r="38"
+                                fill="none"
+                                stroke="#F59E0B"
+                                strokeWidth="14"
+                                strokeDasharray={`${seg2} ${C}`}
+                                strokeDashoffset={-seg1}
+                              />
+                              <circle
+                                cx="50"
+                                cy="50"
+                                r="38"
+                                fill="none"
+                                stroke="#10B981"
+                                strokeWidth="14"
+                                strokeDasharray={`${seg3} ${C}`}
+                                strokeDashoffset={-(seg1 + seg2)}
+                              />
+                              <circle
+                                cx="50"
+                                cy="50"
+                                r="38"
+                                fill="none"
+                                stroke="#EF4444"
+                                strokeWidth="14"
+                                strokeDasharray={`${seg4} ${C}`}
+                                strokeDashoffset={-(seg1 + seg2 + seg3)}
+                              />
+                            </>
+                          )}
+                        </svg>
+                        <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+                          <span className="text-lg font-black text-slate-900 leading-none">{stats.totalOrders}</span>
+                          <span className="text-[10px] font-medium text-slate-500 mt-0.5">Total Orders</span>
+                        </div>
+                      </div>
+
+                      {/* Legend */}
+                      <div className="space-y-2.5 flex-1 text-xs">
+                        {[
+                          { label: 'Delivered', pct: delivPct, dot: 'bg-sky-600' },
+                          { label: 'Processing', pct: procPct, dot: 'bg-amber-500' },
+                          { label: 'Pending', pct: pendPct, dot: 'bg-emerald-500' },
+                          { label: 'Cancelled', pct: cancPct, dot: 'bg-rose-500' },
+                        ].map((item) => (
+                          <div key={item.label} className="flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                              <span className={`w-2.5 h-2.5 rounded-full ${item.dot}`} />
+                              <span className="font-semibold text-slate-700">{item.label}</span>
+                            </div>
+                            <span className="font-bold text-slate-900">{item.pct}%</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </Card>
+                </motion.div>
+
+                {/* Top Categories Progress Card (3 cols) */}
+                <motion.div
+                  initial={{ opacity: 0, y: 14 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.3, delay: 0.22 }}
+                  className="lg:col-span-3"
+                >
+                  <Card className="p-5 bg-white border border-slate-200/80 rounded-2xl shadow-xs h-full flex flex-col justify-between space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-sm font-bold text-slate-900">Top Categories</h3>
+                      {user.role === 'ADMIN' && (
+                        <button
+                          type="button"
+                          onClick={() => setActiveMenu('categories')}
+                          className="text-[11px] font-semibold text-sky-600 hover:underline cursor-pointer"
+                        >
+                          View All →
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="space-y-3 flex-1 flex flex-col justify-center">
+                      {categoryList.slice(0, 5).map((cat, idx) => {
+                        const weights = [85, 70, 55, 42, 30]
+                        const barW = weights[idx] || 25
+                        return (
+                          <div key={cat.id} className="space-y-1">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="font-semibold text-slate-700 truncate pr-2">
+                                {getCategoryDisplayEmoji(cat.icon)} {cat.name}
+                              </span>
+                              <span className="text-[11px] font-bold text-slate-500 shrink-0">{barW}%</span>
+                            </div>
+                            <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+                              <motion.div
+                                initial={{ width: 0 }}
+                                animate={{ width: `${barW}%` }}
+                                transition={{ duration: 0.6, delay: 0.1 + idx * 0.08 }}
+                                className="h-full bg-sky-600 rounded-full"
+                              />
+                            </div>
+                          </div>
+                        )
+                      })}
+                      {categoryList.length === 0 && (
+                        <p className="text-xs text-slate-400 text-center py-4">No categories yet.</p>
+                      )}
+                    </div>
+                  </Card>
+                </motion.div>
               </div>
 
-              {/* Quick Navigation Cards (Admin only) */}
-              {user.role === 'ADMIN' && (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setActiveMenu('sliders')}
-                    className="p-4 bg-white rounded-xl border border-gray-200 hover:border-sky-500 hover:shadow-sm transition text-left flex items-start gap-3 group"
-                  >
-                    <div className="p-2 bg-sky-50 text-sky-600 rounded-lg group-hover:bg-sky-600 group-hover:text-white transition">
-                      <Sliders className="h-5 w-5" />
-                    </div>
+              {/* Row 3: Recent Activities & Quick Controls (matching reference image) */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                {/* Recent Activities Feed (7 cols) */}
+                <Card className="lg:col-span-7 p-5 bg-white border border-slate-200/80 rounded-2xl shadow-xs">
+                  <div className="flex items-center justify-between mb-4">
                     <div>
-                      <div className="font-bold text-xs text-gray-900 group-hover:text-sky-600">
-                        Setup Hero Sliders
-                      </div>
-                      <p className="text-[11px] text-gray-500 mt-0.5">
-                        Configure {sliderList.length} autoplay slides, images &amp; CTA buttons.
-                      </p>
+                      <h2 className="font-bold text-sm text-slate-900">Recent Activities</h2>
+                      <p className="text-xs text-slate-500">Latest orders and store events</p>
                     </div>
-                  </button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setActiveMenu('orders')}
+                      className="text-xs text-sky-600 hover:bg-sky-50 font-semibold rounded-xl"
+                    >
+                      View All →
+                    </Button>
+                  </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setActiveMenu('promo-banner')}
-                    className="p-4 bg-white rounded-xl border border-gray-200 hover:border-sky-500 hover:shadow-sm transition text-left flex items-start gap-3 group"
-                  >
-                    <div className="p-2 bg-amber-50 text-amber-600 rounded-lg group-hover:bg-amber-600 group-hover:text-white transition">
-                      <Zap className="h-5 w-5" />
+                  {orders.length === 0 ? (
+                    <p className="text-xs text-slate-400 py-8 text-center">No recent activities yet.</p>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {orders.slice(0, 5).map((o, idx) => (
+                        <motion.div
+                          key={o.id}
+                          initial={{ opacity: 0, x: -6 }}
+                          animate={{ opacity: 1, x: 0 }}
+                          transition={{ duration: 0.2, delay: idx * 0.04 }}
+                          whileHover={{ x: 2 }}
+                          onClick={() => setActiveMenu('orders')}
+                          className="p-2.5 bg-slate-50/70 hover:bg-sky-50/60 border border-transparent hover:border-sky-100 rounded-xl flex items-center justify-between text-xs gap-3 cursor-pointer transition"
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="w-9 h-9 rounded-xl bg-sky-100 text-sky-600 flex items-center justify-center shrink-0">
+                              <ShoppingCart className="h-4 w-4" />
+                            </div>
+                            <div className="min-w-0">
+                              <p className="font-bold text-slate-800 truncate">
+                                Order <span className="font-mono text-sky-700">{o.orderNumber}</span>
+                              </p>
+                              <p className="text-[11px] text-slate-400">
+                                {new Date(o.createdAt).toLocaleDateString()} • {o.paymentStatus}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <Badge variant="outline" className="text-[10px] bg-white">
+                              {o.status}
+                            </Badge>
+                            <span className="font-bold text-slate-900">{formatBDT(o.total)}</span>
+                          </div>
+                        </motion.div>
+                      ))}
                     </div>
-                    <div>
-                      <div className="font-bold text-xs text-gray-900 group-hover:text-amber-600">
-                        Setup Promo Banner
-                      </div>
-                      <p className="text-[11px] text-gray-500 mt-0.5">
-                        {bannerEnabled ? 'Currently active ribbon' : 'Currently disabled banner'}.
-                      </p>
-                    </div>
-                  </button>
+                  )}
+                </Card>
 
-                  <button
-                    type="button"
-                    onClick={() => setActiveMenu('delivery-setup')}
-                    className="p-4 bg-white rounded-xl border border-gray-200 hover:border-sky-500 hover:shadow-sm transition text-left flex items-start gap-3 group"
-                  >
-                    <div className="p-2 bg-emerald-50 text-emerald-600 rounded-lg group-hover:bg-emerald-600 group-hover:text-white transition">
-                      <Truck className="h-5 w-5" />
-                    </div>
-                    <div>
-                      <div className="font-bold text-xs text-gray-900 group-hover:text-emerald-600">
-                        Delivery Channels &amp; Hubs
-                      </div>
-                      <p className="text-[11px] text-gray-500 mt-0.5">
-                        Home fee ৳{deliveryFee}, Hubs fee ৳{defaultHubFee}, and Customer Care tools.
-                      </p>
-                    </div>
-                  </button>
-                </div>
-              )}
-
-              {/* Recent Orders Overview */}
-              <Card className="p-4 bg-white border border-gray-200 shadow-xs">
-                <div className="flex items-center justify-between mb-4">
+                {/* Quick Controls & Store Shortcuts (5 cols) */}
+                <Card className="lg:col-span-5 p-5 bg-white border border-slate-200/80 rounded-2xl shadow-xs flex flex-col justify-between space-y-4">
                   <div>
-                    <h2 className="font-bold text-sm text-gray-900">Recent Orders Snapshot</h2>
-                    <p className="text-xs text-gray-500">Latest transactions placed in the system</p>
+                    <h2 className="font-bold text-sm text-slate-900">Quick Store Controls</h2>
+                    <p className="text-xs text-slate-500">Jump directly to key configuration tools</p>
                   </div>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setActiveMenu('orders')}
-                    className="text-xs text-sky-600 hover:text-sky-700 font-semibold"
-                  >
-                    View All Orders <ArrowRight className="h-3.5 w-3.5 ml-1" />
-                  </Button>
-                </div>
 
-                {orders.length === 0 ? (
-                  <p className="text-xs text-gray-400 py-6 text-center">No orders recorded yet.</p>
-                ) : (
-                  <div className="space-y-2">
-                    {orders.slice(0, 5).map((o) => (
-                      <div
-                        key={o.id}
-                        className="p-3 bg-gray-50 rounded-lg flex items-center justify-between text-xs gap-3 flex-wrap"
+                  <div className="space-y-2.5 flex-1">
+                    {user.role === 'ADMIN' ? (
+                      <>
+                        <motion.button
+                          type="button"
+                          whileHover={{ x: 2 }}
+                          whileTap={{ scale: 0.99 }}
+                          onClick={() => setActiveMenu('sliders')}
+                          className="w-full p-3 bg-slate-50/80 hover:bg-sky-50/70 rounded-xl border border-slate-100 hover:border-sky-200 transition text-left flex items-center justify-between group cursor-pointer"
+                        >
+                          <div className="flex items-center gap-3">
+                            <div className="p-2 bg-sky-100 text-sky-600 rounded-lg">
+                              <Sliders className="h-4 w-4" />
+                            </div>
+                            <div>
+                              <div className="font-bold text-xs text-slate-900">Hero Sliders ({sliderList.length})</div>
+                              <div className="text-[11px] text-slate-500">Manage slides &amp; redirect URLs</div>
+                            </div>
+                          </div>
+                          <ChevronRight className="h-4 w-4 text-slate-400 group-hover:text-sky-600" />
+                        </motion.button>
+
+                        <motion.button
+                          type="button"
+                          whileHover={{ x: 2 }}
+                          whileTap={{ scale: 0.99 }}
+                          onClick={() => setActiveMenu('brands')}
+                          className="w-full p-3 bg-slate-50/80 hover:bg-sky-50/70 rounded-xl border border-slate-100 hover:border-sky-200 transition text-left flex items-center justify-between group cursor-pointer"
+                        >
+                          <div className="flex items-center gap-3">
+                            <div className="p-2 bg-amber-100 text-amber-600 rounded-lg">
+                              <Award className="h-4 w-4" />
+                            </div>
+                            <div>
+                              <div className="font-bold text-xs text-slate-900">Brands &amp; Media Library</div>
+                              <div className="text-[11px] text-slate-500">Manage official brands &amp; assets</div>
+                            </div>
+                          </div>
+                          <ChevronRight className="h-4 w-4 text-slate-400 group-hover:text-sky-600" />
+                        </motion.button>
+
+                        <motion.button
+                          type="button"
+                          whileHover={{ x: 2 }}
+                          whileTap={{ scale: 0.99 }}
+                          onClick={() => setActiveMenu('delivery-setup')}
+                          className="w-full p-3 bg-slate-50/80 hover:bg-sky-50/70 rounded-xl border border-slate-100 hover:border-sky-200 transition text-left flex items-center justify-between group cursor-pointer"
+                        >
+                          <div className="flex items-center gap-3">
+                            <div className="p-2 bg-emerald-100 text-emerald-600 rounded-lg">
+                              <Truck className="h-4 w-4" />
+                            </div>
+                            <div>
+                              <div className="font-bold text-xs text-slate-900">Delivery Channels &amp; Hubs</div>
+                              <div className="text-[11px] text-slate-500">Home ৳{deliveryFee} • Hub ৳{defaultHubFee}</div>
+                            </div>
+                          </div>
+                          <ChevronRight className="h-4 w-4 text-slate-400 group-hover:text-sky-600" />
+                        </motion.button>
+                      </>
+                    ) : (
+                      <motion.button
+                        type="button"
+                        whileHover={{ x: 2 }}
+                        onClick={() => setActiveMenu('orders')}
+                        className="w-full p-3.5 bg-sky-50 hover:bg-sky-100 rounded-xl border border-sky-200 transition text-left flex items-center justify-between cursor-pointer"
                       >
-                        <div>
-                          <span className="font-mono font-bold text-gray-800">{o.orderNumber}</span>
-                          <span className="text-gray-400 ml-2">
-                            {new Date(o.createdAt).toLocaleDateString()}
-                          </span>
+                        <div className="flex items-center gap-3">
+                          <ShoppingBag className="h-5 w-5 text-sky-600" />
+                          <div>
+                            <div className="font-bold text-xs text-slate-900">Track &amp; Manage Orders</div>
+                            <div className="text-[11px] text-slate-600">View live status &amp; invoices</div>
+                          </div>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <Badge variant="outline" className="text-[10px]">
-                            {o.status}
-                          </Badge>
-                          <Badge
-                            variant="outline"
-                            className={`text-[10px] ${o.paymentStatus === 'PAID' ? 'bg-green-100' : 'bg-yellow-100'}`}
-                          >
-                            {o.paymentStatus}
-                          </Badge>
-                          <span className="font-bold text-sky-600 ml-2">{formatBDT(o.total)}</span>
-                        </div>
-                      </div>
-                    ))}
+                        <ChevronRight className="h-4 w-4 text-sky-600" />
+                      </motion.button>
+                    )}
                   </div>
-                )}
-              </Card>
+                </Card>
+              </div>
             </div>
-          )}
+            )
+          })()}
 
           {/* ========================================================= */}
           {/* PAGE 2: PRODUCTS MANAGEMENT                               */}
@@ -1863,6 +2520,8 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
             </Card>
           )}
 
+
+
           {/* ========================================================= */}
           {/* PAGE 2.5: CATEGORIES MANAGEMENT (ADMIN)                   */}
           {/* ========================================================= */}
@@ -2046,11 +2705,11 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
           })()}
 
           {/* ========================================================= */}
-          {/* PAGE 3: ORDERS MANAGEMENT                                 */}
+          {/* PAGE 3: ORDERS (GMAIL-STYLE INBOX WITH MASTER-DETAIL)     */}
           {/* ========================================================= */}
-          {activeMenu === 'orders' && (
-            <Card className="p-5 bg-white border border-gray-200 shadow-xs space-y-4">
-              <div className="flex justify-between items-center flex-wrap gap-2 pb-3 border-b border-gray-100">
+          {activeMenu === 'orders' && isMenuAllowedForRole(user.role, 'orders', rolePermissions) && (
+            <div className="space-y-4">
+              <div className="flex justify-between items-center flex-wrap gap-2 pb-1">
                 <div>
                   <h2 className="font-bold text-base text-gray-900">
                     {user.role === 'CUSTOMER' ? 'My Orders' : 'Customer Orders & Sales'} ({orders.length})
@@ -2059,364 +2718,13 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
                 </div>
               </div>
 
-              {/* ── BULK CONFIRM PANEL (admin only) ── */}
-              {user.role === 'ADMIN' && !loading && (() => {
-                const pendingOrders = orders.filter((o) => o.status === 'PENDING')
-                if (pendingOrders.length === 0) return null
-
-                const allSelected = pendingOrders.every((o) => selectedPendingIds.has(o.id))
-                const someSelected = selectedPendingIds.size > 0
-
-                const toggleOne = (id: string) => {
-                  setSelectedPendingIds((prev) => {
-                    const next = new Set(prev)
-                    if (next.has(id)) {
-                      next.delete(id)
-                    } else {
-                      next.add(id)
-                    }
-                    return next
-                  })
-                }
-                const toggleAll = () => {
-                  if (allSelected) {
-                    setSelectedPendingIds(new Set())
-                  } else {
-                    setSelectedPendingIds(new Set(pendingOrders.map((o) => o.id)))
-                  }
-                }
-                const bulkConfirm = async () => {
-                  if (selectedPendingIds.size === 0) return
-                  setBulkConfirming(true)
-                  try {
-                    await Promise.all(
-                      Array.from(selectedPendingIds).map((orderId) =>
-                        fetch('/api/orders', {
-                          method: 'PUT',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({ orderId, status: 'CONFIRMED' }),
-                        })
-                      )
-                    )
-                    toast.success(`${selectedPendingIds.size} order(s) confirmed successfully`)
-                    setSelectedPendingIds(new Set())
-                    fetchAll()
-                  } catch {
-                    toast.error('Failed to confirm some orders')
-                  } finally {
-                    setBulkConfirming(false)
-                  }
-                }
-
-                return (
-                  <div className="rounded-xl border-2 border-amber-200 bg-amber-50 p-4 space-y-3">
-                    {/* Header */}
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex items-center gap-2">
-                        <span className="bg-amber-500 text-white text-xs font-bold px-2 py-0.5 rounded-full">
-                          {pendingOrders.length} Pending
-                        </span>
-                        <h3 className="font-bold text-sm text-amber-900">COD Orders Awaiting Confirmation</h3>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <label className="flex items-center gap-1.5 text-xs text-amber-800 cursor-pointer select-none">
-                          <input
-                            type="checkbox"
-                            checked={allSelected}
-                            onChange={toggleAll}
-                            className="accent-sky-600 w-4 h-4 rounded"
-                          />
-                          Select All
-                        </label>
-                        <Button
-                          size="sm"
-                          disabled={!someSelected || bulkConfirming}
-                          onClick={bulkConfirm}
-                          className="bg-sky-600 hover:bg-sky-700 text-white h-8 text-xs px-3 disabled:opacity-50"
-                        >
-                          {bulkConfirming ? (
-                            <><Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />Confirming...</>
-                          ) : (
-                            <><CheckCircle2 className="h-3.5 w-3.5 mr-1.5" />Confirm {someSelected ? `(${selectedPendingIds.size})` : 'Selected'}</>
-                          )}
-                        </Button>
-                      </div>
-                    </div>
-
-                    {/* Pending orders grid */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                      {pendingOrders.map((o) => {
-                        const checked = selectedPendingIds.has(o.id)
-                        return (
-                          <label
-                            key={o.id}
-                            className={`flex gap-3 p-3 rounded-lg border-2 cursor-pointer transition-all ${
-                              checked
-                                ? 'border-sky-500 bg-white shadow-sm'
-                                : 'border-amber-200 bg-white/70 hover:border-amber-400'
-                            }`}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={() => toggleOne(o.id)}
-                              className="accent-sky-600 mt-0.5 w-4 h-4 shrink-0"
-                            />
-                            <div className="min-w-0 flex-1 space-y-1">
-                              <div className="flex items-center justify-between gap-1">
-                                <span className="font-mono text-xs font-bold text-gray-900 truncate">{o.orderNumber}</span>
-                                <span className="text-xs font-bold text-sky-700 shrink-0">{formatBDT(o.total)}</span>
-                              </div>
-                              <div className="text-[11px] text-gray-500 truncate">
-                                {o.recipientName} · {o.phone}
-                              </div>
-                              <div className="text-[10px] text-gray-400 truncate">{o.address}</div>
-                              <div className="text-[10px] text-gray-400">
-                                {new Date(o.createdAt).toLocaleString('en-GB', {
-                                  day: 'numeric', month: 'short', year: 'numeric',
-                                  hour: '2-digit', minute: '2-digit',
-                                })}
-                              </div>
-                              <div className="flex gap-1 flex-wrap pt-0.5">
-                                {o.items?.slice(0, 2).map((it: any) => (
-                                  <span key={it.id} className="text-[10px] bg-gray-100 rounded px-1.5 py-0.5 text-gray-600 truncate max-w-[120px]">
-                                    {it.name} ×{it.quantity}
-                                  </span>
-                                ))}
-                                {o.items?.length > 2 && (
-                                  <span className="text-[10px] text-gray-400">+{o.items.length - 2} more</span>
-                                )}
-                              </div>
-                            </div>
-                          </label>
-                        )
-                      })}
-                    </div>
-                  </div>
-                )
-              })()}
-
-              {loading ? (
-                <p className="text-gray-500 text-xs py-8 text-center">Loading orders...</p>
-              ) : orders.length === 0 ? (
-                <div className="text-center py-12 text-gray-500 space-y-2">
-                  <ShoppingCart className="h-10 w-10 text-gray-300 mx-auto" />
-                  <p className="text-sm font-semibold">No orders recorded yet</p>
-                  {user.role === 'CUSTOMER' && (
-                    <Button variant="link" onClick={() => navigate({ name: 'home' })}>
-                      Start Shopping &rarr;
-                    </Button>
-                  )}
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {orders.map((o) => (
-                    <Card key={o.id} className="p-4 border border-gray-200 shadow-xs space-y-3">
-                      <div className="flex flex-wrap justify-between items-start gap-2">
-                        <div>
-                          <p className="font-mono text-sm font-bold text-gray-900">{o.orderNumber}</p>
-                          <p className="text-[11px] text-gray-400">
-                            {new Date(o.createdAt).toLocaleString('en-GB', {
-                              day: 'numeric',
-                              month: 'short',
-                              year: 'numeric',
-                              hour: '2-digit',
-                              minute: '2-digit',
-                            })}
-                          </p>
-                        </div>
-                        <div className="flex gap-1.5 flex-wrap">
-                          <Badge
-                            variant="outline"
-                            className={
-                              o.status === 'DELIVERED'
-                                ? 'bg-green-100 text-green-800'
-                                : o.status === 'SHIPPED'
-                                ? 'bg-blue-100 text-blue-800'
-                                : o.status === 'CANCELLED'
-                                ? 'bg-red-100 text-red-800'
-                                : 'bg-sky-100 text-sky-800'
-                            }
-                          >
-                            {o.status}
-                          </Badge>
-                          <Badge
-                            variant="outline"
-                            className={o.paymentStatus === 'PAID' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'}
-                          >
-                            {o.paymentStatus}
-                          </Badge>
-                          <Badge variant="outline">{o.paymentMethod}</Badge>
-                          {o.deliveryChannel === 'DELIVERY_HUB' || (typeof o.address === 'string' && o.address.includes('DELIVERY_HUB')) ? (
-                            <Badge variant="outline" className="bg-emerald-50 text-emerald-800 border-emerald-300 font-semibold text-[10px]">
-                              🏢 Hub Pickup
-                            </Badge>
-                          ) : (
-                            <Badge variant="outline" className="bg-sky-50 text-sky-800 border-sky-300 font-semibold text-[10px]">
-                              🏠 Home Delivery
-                            </Badge>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Items */}
-                      <div className="space-y-1.5 text-xs border-t border-gray-100 pt-2.5">
-                        {o.items?.map((it: any) => (
-                          <div key={it.id} className="flex justify-between items-center">
-                            <span className="flex gap-2 items-center min-w-0">
-                              <img src={it.image} alt="" className="w-8 h-8 object-cover rounded border" />
-                              <span className="line-clamp-1 max-w-xs font-medium text-gray-800">
-                                {it.name} &times; {it.quantity}
-                              </span>
-                            </span>
-                            <span className="font-semibold text-gray-800">{formatBDT(it.price * it.quantity)}</span>
-                          </div>
-                        ))}
-                      </div>
-
-                      {/* Order status stepper — shown to customers */}
-                      {user.role === 'CUSTOMER' && (() => {
-                        const steps = ['PENDING', 'CONFIRMED', 'SHIPPED', 'DELIVERED']
-                        const stepLabels: Record<string, string> = {
-                          PENDING: 'Pending',
-                          CONFIRMED: 'Confirmed',
-                          SHIPPED: 'Shipped',
-                          DELIVERED: 'Delivered',
-                        }
-                        const stepIcons: Record<string, string> = {
-                          PENDING: '🕐',
-                          CONFIRMED: '✅',
-                          SHIPPED: '🚚',
-                          DELIVERED: '📦',
-                        }
-                        const currentIdx = o.status === 'CANCELLED' ? -1 : steps.indexOf(o.status)
-                        return (
-                          <div className="border-t border-gray-100 pt-3">
-                            {o.status === 'CANCELLED' ? (
-                              <div className="flex items-center gap-2 text-red-600 text-xs font-semibold py-1">
-                                <span>❌</span>
-                                <span>Order Cancelled</span>
-                                {o.paymentStatus === 'PAID' && <span className="text-gray-500 font-normal ml-1">— Refund will be processed</span>}
-                              </div>
-                            ) : (
-                              <div className="flex items-center gap-0">
-                                {steps.map((step, idx) => {
-                                  const done = idx < currentIdx
-                                  const active = idx === currentIdx
-                                  const pending = idx > currentIdx
-                                  return (
-                                    <div key={step} className="flex items-center flex-1 min-w-0">
-                                      <div className="flex flex-col items-center min-w-0">
-                                        <div className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold border-2 transition-all ${
-                                          done ? 'bg-green-500 border-green-500 text-white' :
-                                          active ? 'bg-sky-600 border-sky-600 text-white ring-2 ring-sky-200' :
-                                          'bg-gray-100 border-gray-200 text-gray-400'
-                                        }`}>
-                                          {done ? '✓' : stepIcons[step]}
-                                        </div>
-                                        <span className={`text-[9px] mt-0.5 font-semibold whitespace-nowrap ${
-                                          active ? 'text-sky-600' : done ? 'text-green-600' : 'text-gray-400'
-                                        }`}>{stepLabels[step]}</span>
-                                      </div>
-                                      {idx < steps.length - 1 && (
-                                        <div className={`flex-1 h-0.5 mb-3 mx-0.5 ${done || active ? 'bg-sky-400' : 'bg-gray-200'}`} />
-                                      )}
-                                    </div>
-                                  )
-                                })}
-                              </div>
-                            )}
-                            {o.status === 'SHIPPED' && (
-                              <p className="text-[10px] text-sky-600 mt-1 font-medium">🚚 Your order is on its way! Estimated delivery: 2-3 business days</p>
-                            )}
-                            {o.status === 'PENDING' && o.paymentMethod === 'COD' && (
-                              <p className="text-[10px] text-amber-600 mt-1 font-medium">💵 Cash on Delivery — Pay when your order arrives</p>
-                            )}
-                          </div>
-                        )
-                      })()}
-
-                      <div className="border-t border-gray-100 pt-2 flex justify-between font-bold text-xs sm:text-sm">
-                        <span>Total Payable</span>
-                        <span className="text-sky-600 font-extrabold">{formatBDT(o.total)}</span>
-                      </div>
-
-                      {/* Shipping info for customers */}
-                      {user.role === 'CUSTOMER' && (
-                        <div className="text-[11px] text-gray-500 space-y-0.5 border-t border-gray-100 pt-2">
-                          <div><span className="font-semibold text-gray-700">Ship to:</span> {o.recipientName}, {o.phone}</div>
-                          <div><span className="font-semibold text-gray-700">Address:</span> {o.address}</div>
-                        </div>
-                      )}
-
-                      {user.role === 'ADMIN' && (
-                        <div className="border-t border-gray-100 pt-2 text-[11px] text-gray-500 space-y-0.5">
-                          <div>
-                            <span className="font-semibold text-gray-700">Customer:</span> {o.user?.name} ({o.user?.phone || 'No phone'}
-                            {o.user?.email ? `, ${o.user.email}` : ''})
-                          </div>
-                          <div>
-                            <span className="font-semibold text-gray-700">Shipping To:</span> {o.recipientName}, {o.phone}, {o.address}
-                          </div>
-                        </div>
-                      )}
-
-                      {user.role === 'ADMIN' && (
-                        <div className="mt-2 pt-2 border-t border-gray-100 flex gap-2 flex-wrap items-center">
-                          <span className="text-xs font-semibold text-gray-600">Update Status:</span>
-                          <Select
-                            defaultValue={o.status}
-                            onValueChange={async (v) => {
-                              await fetch('/api/orders', {
-                                method: 'PUT',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ orderId: o.id, status: v }),
-                              })
-                              toast.success('Order status updated')
-                              fetchAll()
-                            }}
-                          >
-                            <SelectTrigger className="w-32 h-8 text-xs">
-                              <SelectValue placeholder="Status" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="PENDING">Pending</SelectItem>
-                              <SelectItem value="CONFIRMED">Confirmed</SelectItem>
-                              <SelectItem value="SHIPPED">Shipped</SelectItem>
-                              <SelectItem value="DELIVERED">Delivered</SelectItem>
-                              <SelectItem value="CANCELLED">Cancelled</SelectItem>
-                            </SelectContent>
-                          </Select>
-
-                          <Select
-                            defaultValue={o.paymentStatus}
-                            onValueChange={async (v) => {
-                              await fetch('/api/orders', {
-                                method: 'PUT',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ orderId: o.id, paymentStatus: v }),
-                              })
-                              toast.success('Payment status updated')
-                              fetchAll()
-                            }}
-                          >
-                            <SelectTrigger className="w-32 h-8 text-xs">
-                              <SelectValue placeholder="Payment" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="UNPAID">Unpaid</SelectItem>
-                              <SelectItem value="PAID">Paid</SelectItem>
-                              <SelectItem value="FAILED">Failed</SelectItem>
-                              <SelectItem value="REFUNDED">Refunded</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </div>
-                      )}
-                    </Card>
-                  ))}
-                </div>
-              )}
-            </Card>
+              <GmailOrdersInbox
+                orders={orders}
+                user={user}
+                loading={loading}
+                onRefresh={fetchAll}
+              />
+            </div>
           )}
 
           {/* ========================================================= */}
@@ -2501,6 +2809,8 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
               </div>
             </Card>
           )}
+
+
 
           {/* ========================================================= */}
           {/* PAGE 5: DEDICATED SLIDER SETUP PAGE (ADMIN)               */}
@@ -2589,8 +2899,13 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
                           )}
                         </div>
                         <p className="text-xs text-gray-500 line-clamp-2">{slide.subtitle}</p>
-                        <div className="flex items-center gap-3 text-[11px] text-gray-400 pt-1">
+                        <div className="flex items-center flex-wrap gap-3 text-[11px] text-gray-400 pt-1">
                           <span>Button: <strong>{slide.ctaLabel}</strong></span>
+                          {slide.ctaUrl && (
+                            <span className="text-emerald-700 font-medium">
+                              URL: <code className="bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">{slide.ctaUrl}</code>
+                            </span>
+                          )}
                           {slide.ctaSearchQuery && (
                             <span>Query: <code className="bg-gray-100 px-1 rounded">{slide.ctaSearchQuery}</code></span>
                           )}
@@ -2661,6 +2976,8 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
               </div>
             </Card>
           )}
+
+
 
           {/* ========================================================= */}
           {/* PAGE 6: PROMOTIONAL BANNER SETUP (ADMIN)                  */}
@@ -2757,6 +3074,8 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
               </div>
             </Card>
           )}
+
+
 
           {/* ========================================================= */}
           {/* PAGE 7: DELIVERY CHANNELS, LOCATIONS & CUSTOMER CARE TOOL */}
@@ -4264,6 +4583,77 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
               </div>
             </Card>
           )}
+
+
+
+          {/* ========================================================= */}
+          {/* PAGE: BRAND MANAGEMENT                                    */}
+          {/* ========================================================= */}
+          {activeMenu === 'brands' && isMenuAllowedForRole(user.role, 'brands', rolePermissions) && (
+            <BrandsPanel />
+          )}
+
+          {/* ========================================================= */}
+          {/* PAGE: MEDIA LIBRARY                                       */}
+          {/* ========================================================= */}
+          {activeMenu === 'media' && isMenuAllowedForRole(user.role, 'media', rolePermissions) && (
+            <MediaManagerPanel />
+          )}
+
+          {/* ========================================================= */}
+          {/* PAGE: PROMO CODES & COUPONS                               */}
+          {/* ========================================================= */}
+          {activeMenu === 'coupons' && isMenuAllowedForRole(user.role, 'coupons', rolePermissions) && (
+            <CouponsPanel />
+          )}
+
+          {/* ========================================================= */}
+          {/* PAGE: AFFILIATE & REPRESENTATIVE HUB                      */}
+          {/* ========================================================= */}
+          {activeMenu === 'affiliate' && isMenuAllowedForRole(user.role, 'affiliate', rolePermissions) && (
+            <AffiliatePanel />
+          )}
+
+          {/* ========================================================= */}
+          {/* PAGE: ROLE & MENU PERMISSIONS (ADMIN ONLY)                */}
+          {/* ========================================================= */}
+          {activeMenu === 'role-permissions' && user.role === 'ADMIN' && (
+            <RolePermissionsPanel
+              initialPermissions={rolePermissions}
+              onPermissionsUpdated={(newMap) => setRolePermissions(newMap)}
+            />
+          )}
+
+          {/* ========================================================= */}
+          {/* PAGE: FLEXI-PACKAGE BUILDER (CONFIG-DRIVEN BUNDLES)       */}
+          {/* ========================================================= */}
+          {activeMenu === 'bundles' && isMenuAllowedForRole(user.role, 'bundles', rolePermissions) && (
+            <BundlesPanel user={user} />
+          )}
+
+          {/* Access Denied Guard if a user tries to access a restricted menu */}
+          {!isMenuAllowedForRole(user.role, activeMenu, rolePermissions) && (
+            <Card className="p-8 text-center space-y-4 max-w-md mx-auto my-12 border-red-200 bg-red-50/60 shadow-xs">
+              <div className="w-12 h-12 rounded-full bg-red-100 flex items-center justify-center text-red-600 mx-auto">
+                <Shield className="w-6 h-6" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="font-bold text-base text-red-950">Access Restricted</h3>
+                <p className="text-xs text-red-700 leading-relaxed">
+                  Your current account role (<strong>{user.role}</strong>) does not have permission to view or manage the <strong>{activeMenu}</strong> module.
+                </p>
+              </div>
+              <Button
+                size="sm"
+                onClick={() => setActiveMenu(user.role === 'CUSTOMER' ? 'orders' : 'overview')}
+                className="bg-sky-600 hover:bg-sky-700 text-white text-xs px-4"
+              >
+                Go to Allowed Menu
+              </Button>
+            </Card>
+          )}
+            </motion.div>
+          </AnimatePresence>
         </main>
       </div>
 
@@ -4349,11 +4739,26 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
               </div>
 
               <div className="sm:col-span-2 space-y-1">
-                <Label className="text-xs font-semibold text-gray-700">Button Search Query</Label>
+                <Label className="text-xs font-semibold text-gray-700">
+                  Target Redirect URL <span className="text-emerald-600 font-normal">(Redirects when slide or button is clicked)</span>
+                </Label>
+                <Input
+                  value={modalCtaUrl}
+                  onChange={(e) => setModalCtaUrl(e.target.value)}
+                  placeholder="e.g. /flash-sale, /products/abc, /flexi-box/attar-flexiplan, or https://..."
+                  className="text-xs h-8 font-mono"
+                />
+                <p className="text-[10px] text-gray-400">
+                  Supports internal routes (like <code>/flash-sale</code>, <code>/category/...</code>) or full external URLs (<code>https://...</code>).
+                </p>
+              </div>
+
+              <div className="sm:col-span-2 space-y-1">
+                <Label className="text-xs font-semibold text-gray-700">Button Search Query (Fallback if no URL)</Label>
                 <Input
                   value={modalCtaSearchQuery}
                   onChange={(e) => setModalCtaSearchQuery(e.target.value)}
-                  placeholder="e.g. smartphone, fashion, sale (or leave blank to go home)"
+                  placeholder="e.g. smartphone, fashion, sale (used only if Target Redirect URL is empty)"
                   className="text-xs h-8"
                 />
               </div>

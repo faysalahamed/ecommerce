@@ -15,6 +15,10 @@ const nextConfig: NextConfig = {
     "10.0.0.*",
     "172.16.*.*",
   ],
+  experimental: {
+    // @ts-ignore
+    agentUpgrade: "security",
+  },
 };
 
 export default nextConfig;

@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState, useCallback } from 'react'
-import { useStore } from '@/lib/store'
+import { useStore, urlToView } from '@/lib/store'
 import {
   Carousel,
   CarouselContent,
@@ -71,6 +71,26 @@ export function HeroSlider() {
   )
 
   const handleCta = (slide: HeroSlide) => {
+    const rawUrl = slide.ctaUrl?.trim()
+    if (rawUrl) {
+      if (rawUrl.startsWith('http://') || rawUrl.startsWith('https://')) {
+        try {
+          const parsed = new URL(rawUrl)
+          if (typeof window !== 'undefined' && parsed.origin === window.location.origin) {
+            navigate(urlToView(parsed.pathname, parsed.search))
+            return
+          }
+        } catch {
+          // fallback to direct redirect
+        }
+        window.location.href = rawUrl
+        return
+      }
+      const normalized = rawUrl.startsWith('/') ? rawUrl : `/${rawUrl}`
+      const [pathname, searchPart] = normalized.split('?')
+      navigate(urlToView(pathname, searchPart ? `?${searchPart}` : ''))
+      return
+    }
     if (slide.ctaSearchQuery) {
       navigate({ name: 'search', query: slide.ctaSearchQuery })
     } else {
@@ -100,7 +120,16 @@ export function HeroSlider() {
           {slides.map((slide, idx) => (
             <CarouselItem key={slide.id || idx} className="pl-0 basis-full">
               <div
-                className={`relative bg-gradient-to-r ${slide.gradient || 'from-sky-500 to-cyan-500'} text-white rounded-xl p-6 sm:p-10 min-h-[220px] sm:min-h-[280px] flex flex-col justify-center overflow-hidden`}
+                onClick={() => handleCta(slide)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    handleCta(slide)
+                  }
+                }}
+                className={`relative bg-gradient-to-r ${slide.gradient || 'from-sky-500 to-cyan-500'} text-white rounded-xl p-6 sm:p-10 min-h-[220px] sm:min-h-[280px] flex flex-col justify-center overflow-hidden cursor-pointer group`}
               >
                 {/* Optional background image overlay */}
                 {slide.image && (
@@ -134,7 +163,10 @@ export function HeroSlider() {
                   </p>
                   <div className="flex gap-2">
                     <Button
-                      onClick={() => handleCta(slide)}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        handleCta(slide)
+                      }}
                       className="bg-white text-gray-900 hover:bg-gray-100 hover:text-gray-900 shadow-md font-semibold"
                       size="lg"
                     >

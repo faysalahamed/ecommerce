@@ -3,14 +3,11 @@ import { getSession } from '@/lib/auth'
 import { writeFile, mkdir } from 'fs/promises'
 import path from 'path'
 
-// POST /api/upload — upload image files (RETAILER or ADMIN)
+// POST /api/upload — upload image files (Authenticated users)
 export async function POST(req: NextRequest) {
   try {
     const session = await getSession()
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    if (!['RETAILER', 'ADMIN'].includes(session.role)) {
-      return NextResponse.json({ error: 'Only retailers and admins can upload images' }, { status: 403 })
-    }
 
     const formData = await req.formData()
     const files = formData.getAll('files') as File[]

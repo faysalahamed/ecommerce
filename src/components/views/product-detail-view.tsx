@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog'
 import { ProductCard, type ProductFE } from '@/components/ecommerce/product-card'
+import { getColorHex } from '@/components/views/product-form-view'
 import {
   ChevronLeft,
   ChevronRight,
@@ -24,9 +25,13 @@ import {
   RotateCcw,
   MapPin,
   MessageSquare,
+  MessageCircle,
+  HelpCircle,
+  Send,
   Store,
   CheckCircle2,
   ThumbsUp,
+  Loader2,
   Tag,
   Zap,
   Info,
@@ -34,8 +39,13 @@ import {
   X,
 } from 'lucide-react'
 import { formatBDT, discountPercent } from '@/lib/format'
+import { copyToClipboard } from '@/lib/clipboard'
 import { toast } from 'sonner'
 import { recordProductView } from '@/lib/browsing-history'
+import { trackEvent } from '@/lib/visitor'
+import { RichDescriptionRenderer } from '@/components/common/rich-description-renderer'
+import { VoucherBanner } from '@/components/ecommerce/voucher-banner'
+import { getProductPlaceholderSvg, getCuratedProductImage } from '@/lib/product-fallback-image'
 
 export function ProductDetailView() {
   const view = useStore((s) => s.view)
@@ -57,6 +67,7 @@ export function ProductDetailView() {
   const [loading, setLoading] = useState(true)
   const [qty, setQty] = useState(1)
   const [activeImage, setActiveImage] = useState(0)
+  const [selectedOptions, setSelectedOptions] = useState<Record<string, string>>({})
   const [zoomOpen, setZoomOpen] = useState(false)
   const [zoomPos, setZoomPos] = useState({ x: 50, y: 50 }) // percentage position for zoom pan
   const [isWishlisted, setIsWishlisted] = useState(false)
@@ -74,6 +85,16 @@ export function ProductDetailView() {
   const [reviewHoverRating, setReviewHoverRating] = useState(0)
   const [reviewComment, setReviewComment] = useState('')
   const [submittingReview, setSubmittingReview] = useState(false)
+
+  // Product Q&A State
+  const [questions, setQuestions] = useState<any[]>([])
+  const [loadingQuestions, setLoadingQuestions] = useState(false)
+  const [questionText, setQuestionText] = useState('')
+  const [submittingQuestion, setSubmittingQuestion] = useState(false)
+  const [answeringQuestionId, setAnsweringQuestionId] = useState<string | null>(null)
+  const [answerText, setAnswerText] = useState('')
+  const [submittingAnswer, setSubmittingAnswer] = useState(false)
+
   const [promoBanner, setPromoBanner] = useState<{ title: string; tag?: string } | null>(null)
   const [deliveryConfig, setDeliveryConfig] = useState<{
     defaultAddress?: string
@@ -102,6 +123,18 @@ export function ProductDetailView() {
   }
 
   useEffect(() => {
+    if (product?.options && Array.isArray(product.options)) {
+      const defaults: Record<string, string> = {}
+      for (const opt of product.options) {
+        if (opt.name && Array.isArray(opt.values) && opt.values.length > 0) {
+          defaults[opt.name] = opt.values[0]
+        }
+      }
+      setSelectedOptions(defaults)
+    }
+  }, [product])
+
+  useEffect(() => {
     // Use globally cached config instead of fetching on every product view
     fetchSiteConfig()
   }, [fetchSiteConfig])
@@ -123,6 +156,7 @@ export function ProductDetailView() {
   useEffect(() => {
     if (!productId) return
     let cancelled = false
+    fetchQuestions(productId)
 
     // Check client-side cache first — instant load for already-viewed products
     const cached = getCachedProduct(productId)
@@ -134,6 +168,12 @@ export function ProductDetailView() {
       setReviews(cached.product.reviews || [])
       setLoading(false)
       recordProductView(cached.product.id, cached.product.categoryId, cached.product.brand)
+      trackEvent({
+        eventType: 'PRODUCT_VIEW',
+        productId: cached.product.id,
+        productName: cached.product.name,
+        storeName: cached.product.retailer?.storeName || cached.product.retailer?.name,
+      })
       // Refresh in background for freshness (non-blocking)
       fetch(`/api/products/${productId}`)
         .then((r) => r.json())
@@ -162,6 +202,12 @@ export function ProductDetailView() {
           setReviews(data.product.reviews || [])
           setCachedProduct(productId, data.product, data.related || [])
           recordProductView(data.product.id, data.product.categoryId, data.product.brand)
+          trackEvent({
+            eventType: 'PRODUCT_VIEW',
+            productId: data.product.id,
+            productName: data.product.name,
+            storeName: data.product.retailer?.storeName || data.product.retailer?.name,
+          })
         }
       } finally {
         if (!cancelled) setLoading(false)
@@ -231,7 +277,7 @@ export function ProductDetailView() {
         url: window.location.href,
       }).catch(() => {})
     } else {
-      navigator.clipboard.writeText(window.location.href)
+      copyToClipboard(window.location.href)
       toast.success('Product link copied to clipboard!')
     }
   }
@@ -291,6 +337,80 @@ export function ProductDetailView() {
       toast.error('Network error. Failed to submit review.')
     } finally {
       setSubmittingReview(false)
+    }
+  }
+
+  // Fetch Q&A Questions
+  const fetchQuestions = async (pId: string) => {
+    if (!pId) return
+    setLoadingQuestions(true)
+    try {
+      const res = await fetch(`/api/questions?productId=${pId}`)
+      const data = await res.json()
+      if (data.ok && Array.isArray(data.questions)) {
+        setQuestions(data.questions)
+      }
+    } catch (e) {
+      console.error('Fetch questions error:', e)
+    } finally {
+      setLoadingQuestions(false)
+    }
+  }
+
+  // Submit new customer question
+  const handleSubmitQuestion = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!user) {
+      openAuth('login')
+      return
+    }
+    if (!questionText.trim()) {
+      toast.error('Please enter your question')
+      return
+    }
+    if (!product) return
+    setSubmittingQuestion(true)
+    try {
+      const res = await fetch('/api/questions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ productId: product.id, question: questionText.trim() }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Failed to submit question')
+      toast.success('Your question has been posted! The seller will answer soon.')
+      setQuestionText('')
+      setQuestions((prev) => [data.question, ...prev])
+    } catch (err: any) {
+      toast.error(err.message || 'Error submitting question')
+    } finally {
+      setSubmittingQuestion(false)
+    }
+  }
+
+  // Submit seller/admin answer
+  const handleSubmitAnswer = async (qId: string) => {
+    if (!answerText.trim()) {
+      toast.error('Please enter an answer')
+      return
+    }
+    setSubmittingAnswer(true)
+    try {
+      const res = await fetch('/api/questions', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ questionId: qId, answer: answerText.trim() }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Failed to submit answer')
+      toast.success('Answer submitted successfully!')
+      setAnsweringQuestionId(null)
+      setAnswerText('')
+      setQuestions((prev) => prev.map((q) => (q.id === qId ? data.question : q)))
+    } catch (err: any) {
+      toast.error(err.message || 'Error submitting answer')
+    } finally {
+      setSubmittingAnswer(false)
     }
   }
 
@@ -372,7 +492,7 @@ export function ProductDetailView() {
 
   if (loading) {
     return (
-      <div className="container mx-auto px-3 py-6">
+      <div className="max-w-[1188px] mx-auto px-3.5 sm:px-6 py-4 sm:py-6">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <Skeleton className="lg:col-span-4 aspect-square rounded-xl" />
           <div className="lg:col-span-5 space-y-4">
@@ -389,7 +509,7 @@ export function ProductDetailView() {
 
   if (!product) {
     return (
-      <div className="container mx-auto px-3 py-10 text-center">
+      <div className="max-w-[1188px] mx-auto px-3.5 sm:px-6 py-10 text-center">
         <p className="text-gray-600 mb-4">Product not found.</p>
         <Button onClick={() => navigate({ name: 'home' })}>Back to home</Button>
       </div>
@@ -404,7 +524,7 @@ export function ProductDetailView() {
   const hasReviews = totalReviewCount > 0 && effectiveRating > 0
 
   return (
-    <div className="container mx-auto px-3 py-4 space-y-6">
+    <div className="max-w-[1188px] mx-auto px-3.5 sm:px-6 py-3 sm:py-6 space-y-4 sm:space-y-6">
       {/* Breadcrumb & Navigation */}
       <div className="flex items-center justify-between text-xs sm:text-sm text-gray-500">
         <button
@@ -436,7 +556,7 @@ export function ProductDetailView() {
       </div>
 
       {/* 3-Column Product Section (matching design images 1 & 2) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 bg-white rounded-xl p-4 md:p-6 shadow-sm border border-gray-100">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 bg-white rounded-2xl p-4 md:p-6 shadow-sm border border-slate-200/90">
         {/* Column 1: Image Gallery & Voucher Banner (col-span-4) */}
         <div className="lg:col-span-4 space-y-3">
           <div
@@ -444,8 +564,12 @@ export function ProductDetailView() {
             onClick={() => setZoomOpen(true)}
           >
             <img
-              src={product.images[activeImage] || product.images[0]}
+              src={product.images[activeImage] || product.images[0] || getCuratedProductImage(product.name)}
               alt={product.name}
+              onError={(e) => {
+                e.currentTarget.onerror = null
+                e.currentTarget.src = getProductPlaceholderSvg(product.name)
+              }}
               className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
             />
             {discount > 0 && (
@@ -482,7 +606,15 @@ export function ProductDetailView() {
                       onClick={(e) => { e.stopPropagation(); setActiveImage(i) }}
                       className={`w-12 h-12 rounded border-2 overflow-hidden transition ${activeImage === i ? 'border-sky-400' : 'border-white/30 opacity-60 hover:opacity-100'}`}
                     >
-                      <img src={img} alt="" className="w-full h-full object-cover" />
+                      <img
+                        src={img}
+                        alt=""
+                        onError={(e) => {
+                          e.currentTarget.onerror = null
+                          e.currentTarget.src = getProductPlaceholderSvg(product.name)
+                        }}
+                        className="w-full h-full object-cover"
+                      />
                     </button>
                   ))}
                 </div>
@@ -526,17 +658,6 @@ export function ProductDetailView() {
             </div>
           )}
 
-          {/* Collect Voucher Banner (from design image 1) */}
-          <div className="bg-[#007455] text-white p-2.5 rounded-lg flex items-center justify-between text-xs font-semibold shadow-xs">
-            <div className="flex items-center gap-2">
-              <span className="bg-amber-400 text-black px-1.5 py-0.5 rounded text-[10px] font-extrabold uppercase">
-                Voucher
-              </span>
-              <span>COLLECT VOUCHER & Enjoy Free Delivery</span>
-            </div>
-            <Truck className="h-4 w-4 shrink-0 text-amber-300" />
-          </div>
-
           {/* Thumbnails Carousel */}
           {product.images.length > 1 && (
             <div className="relative flex items-center">
@@ -555,7 +676,15 @@ export function ProductDetailView() {
                       activeImage === i ? 'border-sky-500 shadow-sm' : 'border-gray-200 opacity-70 hover:opacity-100'
                     }`}
                   >
-                    <img src={img} alt="" className="w-full h-full object-cover" />
+                    <img
+                      src={img}
+                      alt=""
+                      onError={(e) => {
+                        e.currentTarget.onerror = null
+                        e.currentTarget.src = getProductPlaceholderSvg(product.name)
+                      }}
+                      className="w-full h-full object-cover"
+                    />
                   </button>
                 ))}
               </div>
@@ -614,6 +743,11 @@ export function ProductDetailView() {
                 <a href="#reviews-section" className="text-sky-600 hover:underline">
                   ({totalReviewCount} Ratings)
                 </a>
+                <span className="text-gray-300">•</span>
+                <a href="#qa-section" className="text-sky-600 hover:underline flex items-center gap-1">
+                  <HelpCircle className="h-3 w-3" />
+                  <span>({questions.length} Questions)</span>
+                </a>
               </div>
             </div>
 
@@ -668,6 +802,55 @@ export function ProductDetailView() {
               )}
             </div>
           </div>
+
+          {/* Collect Voucher Banner */}
+          <VoucherBanner productId={product.id} className="my-1.5" />
+
+          {/* Product Options Selector (e.g. Color Family, Size, Storage) */}
+          {product.options && Array.isArray(product.options) && product.options.length > 0 && (
+            <div className="space-y-3 py-2.5 border-t border-b border-gray-100">
+              {product.options.map((optGroup: any, gIdx: number) => {
+                const isColor = optGroup.name.toLowerCase().includes('color')
+                const currentVal = selectedOptions[optGroup.name] || optGroup.values[0]
+
+                return (
+                  <div key={gIdx} className="space-y-1.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-bold text-gray-700">
+                        {optGroup.name}:{' '}
+                        <span className="text-sky-600 font-semibold">{currentVal}</span>
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {optGroup.values?.map((val: string, vIdx: number) => {
+                        const isSelected = currentVal === val
+                        return (
+                          <button
+                            key={vIdx}
+                            type="button"
+                            onClick={() => setSelectedOptions((prev) => ({ ...prev, [optGroup.name]: val }))}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all flex items-center gap-1.5 ${
+                              isSelected
+                                ? 'border-sky-600 bg-sky-50 text-sky-700 shadow-xs ring-1 ring-sky-500'
+                                : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300 hover:bg-gray-50'
+                            }`}
+                          >
+                            {isColor && (
+                              <span
+                                className="w-3 h-3 rounded-full border border-gray-300 shrink-0 shadow-2xs"
+                                style={{ backgroundColor: getColorHex(val) }}
+                              />
+                            )}
+                            {val}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
 
           {/* Quantity Selector */}
           <div className="flex items-center gap-4 pt-1">
@@ -838,9 +1021,20 @@ export function ProductDetailView() {
             <div className="flex items-center justify-between">
               <div>
                 <span className="text-[11px] text-gray-400 block">Sold by</span>
-                <span className="font-bold text-xs text-gray-800 line-clamp-1">
-                  {product.retailer?.storeName || product.retailer?.name || 'Daraz Retail Hub'}
-                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const sName = product.retailer?.storeName || product.retailer?.name || 'store'
+                    navigate({
+                      name: 'shop',
+                      retailerId: product.retailerId || product.retailer?.id,
+                      storeName: sName,
+                    })
+                  }}
+                  className="font-bold text-xs text-gray-800 line-clamp-1 hover:text-sky-600 transition text-left cursor-pointer"
+                >
+                  {product.retailer?.storeName || product.retailer?.name || 'ShopZilla Retail Hub'}
+                </button>
               </div>
               <Button
                 variant="outline"
@@ -852,26 +1046,45 @@ export function ProductDetailView() {
               </Button>
             </div>
 
-            {/* Seller Performance Metrics */}
+            {/* Seller Performance Metrics (Real Database Calculation) */}
             <div className="grid grid-cols-3 gap-1 pt-2 border-t border-gray-200/60 text-center">
-              <div>
+              <div title={product.sellerMetrics ? `Based on ${product.sellerMetrics.totalReviews} review(s)` : undefined}>
                 <div className="text-[10px] text-gray-400 leading-tight">Positive Seller</div>
-                <div className="text-xs font-bold text-gray-800 mt-0.5">88%</div>
+                <div className="text-xs font-bold text-gray-800 mt-0.5">
+                  {product.sellerMetrics?.positiveSellerPct !== null && product.sellerMetrics?.positiveSellerPct !== undefined
+                    ? `${product.sellerMetrics.positiveSellerPct}%`
+                    : 'New'}
+                </div>
               </div>
-              <div>
+              <div title={product.sellerMetrics ? `Based on ${product.sellerMetrics.totalOrders} order(s)` : undefined}>
                 <div className="text-[10px] text-gray-400 leading-tight">Ship on Time</div>
-                <div className="text-xs font-bold text-gray-800 mt-0.5">100%</div>
+                <div className="text-xs font-bold text-gray-800 mt-0.5">
+                  {product.sellerMetrics?.shipOnTimePct !== null && product.sellerMetrics?.shipOnTimePct !== undefined
+                    ? `${product.sellerMetrics.shipOnTimePct}%`
+                    : 'N/A'}
+                </div>
               </div>
-              <div>
+              <div title={product.sellerMetrics ? `Based on ${product.sellerMetrics.totalQuestions} question(s)` : undefined}>
                 <div className="text-[10px] text-gray-400 leading-tight">Chat Response</div>
-                <div className="text-xs font-bold text-gray-800 mt-0.5">95%</div>
+                <div className="text-xs font-bold text-gray-800 mt-0.5">
+                  {product.sellerMetrics?.chatResponsePct !== null && product.sellerMetrics?.chatResponsePct !== undefined
+                    ? `${product.sellerMetrics.chatResponsePct}%`
+                    : 'N/A'}
+                </div>
               </div>
             </div>
 
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => toast.info('Redirecting to seller store...')}
+              onClick={() => {
+                const sName = product.retailer?.storeName || product.retailer?.name || 'store'
+                navigate({
+                  name: 'shop',
+                  retailerId: product.retailerId,
+                  storeName: sName,
+                })
+              }}
               className="w-full text-xs text-sky-600 font-bold hover:bg-sky-50 h-7"
             >
               GO TO STORE
@@ -881,7 +1094,7 @@ export function ProductDetailView() {
       </div>
 
       {/* Product Details Section (matching design image 3 & image 6) */}
-      <div className="bg-white rounded-xl p-4 md:p-6 shadow-sm border border-gray-100 space-y-5">
+      <div className="bg-white rounded-2xl p-4 md:p-6 shadow-sm border border-slate-200/90 space-y-5">
         <h2 className="text-base sm:text-lg font-bold text-gray-900 border-b pb-3">
           Product details of {product.name}
         </h2>
@@ -956,17 +1169,20 @@ export function ProductDetailView() {
           </p>
         </div>
 
-        {/* Detailed Description */}
-        <div className="border-t pt-4 text-xs sm:text-sm text-gray-700 leading-relaxed whitespace-pre-wrap">
-          <h3 className="text-xs font-bold text-gray-800 uppercase tracking-wider mb-2">Main Description</h3>
-          <div className="text-gray-700 leading-relaxed whitespace-pre-wrap">
-            {product.description}
+        {/* Detailed Description (Rich Media & Infographics) */}
+        <div className="border-t pt-5">
+          <h3 className="text-xs font-bold text-gray-800 uppercase tracking-wider mb-3 flex items-center gap-1.5">
+            <span className="w-1.5 h-3.5 bg-sky-600 rounded-full inline-block" />
+            <span>Product Details & Description</span>
+          </h3>
+          <div className="mt-1">
+            <RichDescriptionRenderer content={product.description} productName={product.name} />
           </div>
         </div>
       </div>
 
       {/* Ratings & Reviews Section (matching design image 4) */}
-      <div id="reviews-section" className="bg-white rounded-xl p-4 md:p-6 shadow-sm border border-gray-100 space-y-6">
+      <div id="reviews-section" className="bg-white rounded-2xl p-4 md:p-6 shadow-sm border border-slate-200/90 space-y-6">
         <div className="flex items-center justify-between flex-wrap gap-2 border-b pb-4">
           <div>
             <h2 className="text-base sm:text-lg font-bold text-gray-900">
@@ -1165,6 +1381,173 @@ export function ProductDetailView() {
                       <span>Helpful ({votes})</span>
                     </button>
                   </div>
+                </div>
+              )
+            })
+          )}
+        </div>
+      </div>
+
+      {/* ===================================================================== */}
+      {/* Questions About This Product (Q&A Section matching Daraz Standard)   */}
+      {/* ===================================================================== */}
+      <div id="qa-section" className="bg-white rounded-2xl p-4 md:p-6 shadow-sm border border-slate-200/90 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100">
+          <div>
+            <h3 className="text-base sm:text-lg font-bold text-gray-900 flex items-center gap-2">
+              <HelpCircle className="h-5 w-5 text-[#0284C7]" />
+              Questions About This Product ({questions.length})
+            </h3>
+            <p className="text-xs text-gray-500 mt-0.5">
+              Have a question about specifications, warranty, or delivery? Ask the seller now!
+            </p>
+          </div>
+        </div>
+
+        {/* Ask Question Input Box */}
+        <form onSubmit={handleSubmitQuestion} className="bg-sky-50/50 p-3 sm:p-4 rounded-xl border border-sky-100 space-y-2.5">
+          <div className="flex items-center gap-2">
+            <MessageCircle className="h-4 w-4 text-sky-600 shrink-0" />
+            <span className="text-xs font-bold text-sky-950">Ask a Question</span>
+          </div>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="text"
+              value={questionText}
+              onChange={(e) => setQuestionText(e.target.value)}
+              placeholder={user ? "Type your question here (e.g. Is the charger included in the box?)..." : "Please login to ask a question to the seller..."}
+              className="flex-1 h-10 px-3.5 text-xs sm:text-sm bg-white border border-sky-200 rounded-lg outline-none focus:ring-2 focus:ring-sky-300 placeholder:text-gray-400"
+              disabled={submittingQuestion}
+            />
+            <Button
+              type="submit"
+              disabled={submittingQuestion || !questionText.trim()}
+              className="bg-sky-600 hover:bg-sky-700 text-white font-semibold text-xs h-10 px-5 shrink-0"
+            >
+              {submittingQuestion ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
+                  Posting...
+                </>
+              ) : (
+                <>
+                  <Send className="h-3.5 w-3.5 mr-1.5" />
+                  Ask Question
+                </>
+              )}
+            </Button>
+          </div>
+        </form>
+
+        {/* Questions List */}
+        <div className="space-y-4 pt-1">
+          {loadingQuestions && questions.length === 0 ? (
+            <div className="py-8 text-center text-xs text-gray-400 flex items-center justify-center gap-2">
+              <Loader2 className="h-4 w-4 animate-spin text-sky-600" />
+              <span>Loading questions...</span>
+            </div>
+          ) : questions.length === 0 ? (
+            <div className="py-8 text-center bg-gray-50/70 rounded-xl border border-dashed border-gray-200">
+              <HelpCircle className="h-8 w-8 text-gray-300 mx-auto mb-2" />
+              <p className="text-xs sm:text-sm font-semibold text-gray-700">No questions yet for this product</p>
+              <p className="text-xs text-gray-400 mt-0.5">Be the first to ask the seller a question!</p>
+            </div>
+          ) : (
+            questions.map((q) => {
+              const canAnswer =
+                user &&
+                (user.role === 'ADMIN' ||
+                  user.role === 'ORDER_MANAGER' ||
+                  (user.role === 'RETAILER' && product.retailerId === user.id))
+              const isAnsweringThis = answeringQuestionId === q.id
+
+              return (
+                <div key={q.id} className="p-3 sm:p-4 rounded-xl border border-gray-100 hover:border-gray-200 bg-gray-50/40 space-y-2.5 transition">
+                  {/* Question Row */}
+                  <div className="flex items-start gap-2.5">
+                    <span className="bg-sky-600 text-white text-[10px] font-black px-1.5 py-0.5 rounded shrink-0 uppercase tracking-wider mt-0.5">
+                      Q
+                    </span>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs sm:text-sm font-semibold text-gray-900">{q.question}</p>
+                      <p className="text-[11px] text-gray-400 mt-0.5">
+                        {q.user?.name || 'Customer'} • {new Date(q.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Answer Row (if answered) */}
+                  {q.answer ? (
+                    <div className="flex items-start gap-2.5 pl-4 sm:pl-6 border-l-2 border-emerald-400 bg-emerald-50/40 py-2 px-3 rounded-r-lg">
+                      <span className="bg-emerald-600 text-white text-[10px] font-black px-1.5 py-0.5 rounded shrink-0 uppercase tracking-wider mt-0.5">
+                        A
+                      </span>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-xs sm:text-sm text-gray-800 leading-relaxed">{q.answer}</p>
+                        <p className="text-[11px] text-emerald-700 font-medium mt-1 flex items-center gap-1">
+                          <CheckCircle2 className="h-3 w-3 text-emerald-600" />
+                          <span>{q.answeredBy || 'Seller'}</span>
+                          {q.answeredAt && (
+                            <span className="text-gray-400 font-normal">
+                              • {new Date(q.answeredAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+                            </span>
+                          )}
+                        </p>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="pl-4 sm:pl-6 text-[11px] text-gray-400 italic flex items-center justify-between flex-wrap gap-2">
+                      <span>Waiting for seller response...</span>
+                      {canAnswer && !isAnsweringThis && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAnsweringQuestionId(q.id)
+                            setAnswerText('')
+                          }}
+                          className="text-xs font-bold text-sky-600 hover:text-sky-800 underline cursor-pointer"
+                        >
+                          Answer this question →
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Inline Answer Form for Retailer/Admin/Manager */}
+                  {isAnsweringThis && (
+                    <div className="mt-2 pl-4 sm:pl-6 pt-2 border-t border-sky-100 space-y-2">
+                      <Label className="text-xs font-bold text-sky-950">Write your reply to customer:</Label>
+                      <textarea
+                        value={answerText}
+                        onChange={(e) => setAnswerText(e.target.value)}
+                        placeholder="Type accurate specifications, warranty, or response here..."
+                        className="w-full text-xs p-2.5 bg-white border border-sky-200 rounded-lg outline-none focus:ring-2 focus:ring-sky-300 min-h-[60px]"
+                        disabled={submittingAnswer}
+                      />
+                      <div className="flex items-center justify-end gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setAnsweringQuestionId(null)}
+                          className="text-xs h-7"
+                          disabled={submittingAnswer}
+                        >
+                          Cancel
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={() => handleSubmitAnswer(q.id)}
+                          disabled={submittingAnswer || !answerText.trim()}
+                          className="text-xs h-7 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+                        >
+                          {submittingAnswer ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : <CheckCircle2 className="h-3 w-3 mr-1" />}
+                          Submit Answer
+                        </Button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )
             })

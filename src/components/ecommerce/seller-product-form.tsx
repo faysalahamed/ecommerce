@@ -40,8 +40,9 @@ import {
   Loader2,
 } from 'lucide-react'
 import { toast } from 'sonner'
+import { RichDescriptionEditor } from '@/components/ecommerce/rich-description-editor'
 
-export interface DarazProductFormProps {
+export interface SellerProductFormProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   product: any | null
@@ -49,13 +50,13 @@ export interface DarazProductFormProps {
   onSuccess: () => void
 }
 
-export function DarazProductForm({
+export function SellerProductForm({
   open,
   onOpenChange,
   product,
   categories,
   onSuccess,
-}: DarazProductFormProps) {
+}: SellerProductFormProps) {
   // Navigation active section
   const [activeSection, setActiveSection] = useState<'basic' | 'spec' | 'price' | 'desc' | 'shipping'>('basic')
 
@@ -945,83 +946,18 @@ export function DarazProductForm({
           >
             <h3 className="text-sm font-bold text-gray-900 border-b pb-2">Product Description</h3>
 
-            {/* Main Description with formatting toolbar (Image 5) */}
+            {/* Main Description with Rich Text & Infographics Editor */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <Label className="text-xs font-semibold text-gray-800">* Main Description</Label>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setPreviewDesc(!previewDesc)}
-                    className="text-xs text-sky-600 hover:underline flex items-center gap-1"
-                  >
-                    <Eye className="h-3 w-3" />
-                    {previewDesc ? 'Edit Mode' : 'Preview'}
-                  </button>
-                </div>
+                <Label className="text-xs font-semibold text-gray-800">* Detailed Description</Label>
               </div>
 
-              {/* Formatting Toolbar */}
-              <div className="border border-gray-200 rounded-lg overflow-hidden bg-white">
-                <div className="bg-gray-50 border-b border-gray-200 p-1.5 flex items-center gap-1 flex-wrap text-gray-700">
-                  <button
-                    type="button"
-                    onClick={() => applyFormat('b')}
-                    title="Bold"
-                    className="p-1 hover:bg-gray-200 rounded text-xs font-bold"
-                  >
-                    <Bold className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => applyFormat('i')}
-                    title="Italic"
-                    className="p-1 hover:bg-gray-200 rounded text-xs italic"
-                  >
-                    <Italic className="h-3.5 w-3.5" />
-                  </button>
-                  <span className="text-gray-300">|</span>
-                  <button
-                    type="button"
-                    onClick={() => applyFormat('ul')}
-                    title="Bullet List"
-                    className="p-1 hover:bg-gray-200 rounded text-xs"
-                  >
-                    <List className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => applyFormat('ol')}
-                    title="Numbered List"
-                    className="p-1 hover:bg-gray-200 rounded text-xs"
-                  >
-                    <ListOrdered className="h-3.5 w-3.5" />
-                  </button>
-                  <span className="text-gray-300">|</span>
-                  <button
-                    type="button"
-                    onClick={() => applyFormat('img')}
-                    title="Insert Image"
-                    className="p-1 hover:bg-gray-200 rounded text-xs flex items-center gap-1"
-                  >
-                    <ImageIcon className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-
-                {previewDesc ? (
-                  <div className="p-3 text-xs leading-relaxed min-h-[140px] whitespace-pre-wrap text-gray-800 bg-gray-50/50">
-                    {description || 'No description entered yet.'}
-                  </div>
-                ) : (
-                  <Textarea
-                    rows={6}
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    placeholder="Provide a comprehensive product description including features, specifications, usage, and benefits..."
-                    className="border-0 focus-visible:ring-0 text-xs rounded-none"
-                  />
-                )}
-              </div>
+              <RichDescriptionEditor
+                value={description}
+                onChange={setDescription}
+                productName={name}
+                placeholder="Provide a comprehensive product description including features, specifications, usage, and embedded infographic banners..."
+              />
             </div>
 
             {/* Highlights (Image 6) */}

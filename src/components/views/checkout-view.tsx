@@ -21,8 +21,12 @@ import {
   Phone,
   ShieldCheck,
   CheckCircle2,
+  Tag,
+  X,
+  Sparkles,
 } from 'lucide-react'
 import { formatBDT } from '@/lib/format'
+import { getProductPlaceholderSvg } from '@/lib/product-fallback-image'
 import { toast } from 'sonner'
 import {
   type DeliveryChannelType,
@@ -48,6 +52,29 @@ export function CheckoutView() {
   const [loading, setLoading] = useState(true)
   const [placing, setPlacing] = useState(false)
   const [paying, setPaying] = useState(false)
+
+  // Promo code / Coupon state
+  const [couponInput, setCouponInput] = useState('')
+  const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discount: number } | null>(null)
+  const [couponLoading, setCouponLoading] = useState(false)
+  const [availableCoupons, setAvailableCoupons] = useState<any[]>([])
+
+  // Load available coupons and pre-fill collected voucher from localStorage
+  useEffect(() => {
+    fetch('/api/coupons?activeOnly=true')
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.coupons && Array.isArray(data.coupons)) {
+          setAvailableCoupons(data.coupons)
+          // If customer collected a voucher previously, auto-populate
+          const collected = localStorage.getItem('last_collected_voucher')
+          if (collected && !appliedCoupon) {
+            setCouponInput(collected)
+          }
+        }
+      })
+      .catch(() => { })
+  }, [])
 
   const [recipientName, setRecipientName] = useState(user?.name || '')
   const [phone, setPhone] = useState(user?.phone || '')
@@ -116,7 +143,10 @@ export function CheckoutView() {
   }, [availableHubs, selectedHubId])
 
   // Subtotal & Dynamic delivery fee
-  const subtotal = items.reduce((s, i) => s + i.product.price * i.quantity, 0)
+  const subtotal = items.reduce(
+    (s, i) => s + (i.isBundle ? (i.bundlePrice || 0) : (i.product?.price || 0)) * i.quantity,
+    0
+  )
 
   const deliveryCalculation = useMemo(() => {
     return calculateDeliveryFee({
@@ -128,7 +158,55 @@ export function CheckoutView() {
   }, [currentLocation, deliveryChannel, subtotal, siteConfig])
 
   const shipping = deliveryCalculation.fee
-  const total = subtotal + shipping
+  const couponDiscount = appliedCoupon ? appliedCoupon.discount : 0
+  const total = Math.max(0, subtotal - couponDiscount + shipping)
+
+  const handleApplyCoupon = async (codeToApply?: string) => {
+    const targetCode = (codeToApply || couponInput).trim().toUpperCase()
+    if (!targetCode) {
+      toast.error('Please enter a promo code')
+      return
+    }
+
+    setCouponLoading(true)
+    try {
+      const res = await fetch('/api/coupons/validate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          code: targetCode,
+          subtotal,
+          items: items.map((i) => ({
+            productId: i.productId,
+            price: i.isBundle ? (i.bundlePrice || 0) : (i.product?.price || 0),
+            quantity: i.quantity,
+            isBundle: i.isBundle,
+            bundleItems: i.bundleItems,
+            categoryId: i.product?.categoryId,
+          })),
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok || !data.valid) {
+        toast.error(data.error || 'Invalid promo code')
+        return
+      }
+
+      setAppliedCoupon({ code: data.coupon.code, discount: data.discount })
+      setCouponInput(data.coupon.code)
+      toast.success(data.message || `Code '${data.coupon.code}' applied! Saved ${formatBDT(data.discount)}`)
+    } catch {
+      toast.error('Failed to validate promo code')
+    } finally {
+      setCouponLoading(false)
+    }
+  }
+
+  const handleRemoveCoupon = () => {
+    setAppliedCoupon(null)
+    setCouponInput('')
+    toast.info('Promo code removed')
+  }
 
   const placeOrder = async () => {
     if (!recipientName || !phone) {
@@ -197,11 +275,28 @@ export function CheckoutView() {
           : address.trim()
 
       // Create order with delivery channel and location metadata
+      const storedAffiliateRef = typeof window !== 'undefined' ? localStorage.getItem('affiliate_ref') : null
       const res = await fetch('/api/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          items: items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
+          items: items.map((i) =>
+            i.isBundle
+              ? {
+                  isBundle: true,
+                  bundleConfigId: i.bundleConfigId,
+                  bundleName: i.bundleName,
+                  bundlePrice: i.bundlePrice,
+                  bundleOriginalPrice: i.bundleOriginalPrice,
+                  bundleDiscountPercent: i.bundleDiscountPercent,
+                  bundleItems: i.bundleItems,
+                  quantity: i.quantity,
+                }
+              : {
+                  productId: i.productId,
+                  quantity: i.quantity,
+                }
+          ),
           recipientName,
           phone,
           address: finalAddress,
@@ -210,6 +305,9 @@ export function CheckoutView() {
           deliveryLocation: currentLocation?.name || 'Dhaka City',
           deliveryHubName: deliveryChannel === 'DELIVERY_HUB' ? currentHub?.name : undefined,
           shipping,
+          couponCode: appliedCoupon?.code || undefined,
+          discount: couponDiscount,
+          affiliateCode: storedAffiliateRef || undefined,
         }),
       })
 
@@ -287,7 +385,7 @@ export function CheckoutView() {
                     id="delivery-location"
                     value={selectedLocationId}
                     onChange={(e) => setSelectedLocationId(e.target.value)}
-                    className="w-full text-xs h-10 px-3 bg-white border border-gray-300 rounded-md shadow-2xs focus:border-sky-500 focus:ring-1 focus:ring-sky-500"
+                    className="w-full text-xs h-10 px-3 bg-white border border-sky-200 hover:border-sky-300 rounded-md shadow-2xs focus:border-sky-500 focus:ring-1 focus:ring-sky-500 outline-none transition"
                   >
                     {deliveryLocations.map((loc) => (
                       <option key={loc.id} value={loc.id}>
@@ -310,11 +408,10 @@ export function CheckoutView() {
                   {/* Option 1: In-House Home Delivery */}
                   <div
                     onClick={() => setDeliveryChannel('HOME_DELIVERY')}
-                    className={`cursor-pointer rounded-lg p-3.5 border-2 transition-all relative ${
-                      deliveryChannel === 'HOME_DELIVERY'
+                    className={`cursor-pointer rounded-lg p-3.5 border-2 transition-all relative ${deliveryChannel === 'HOME_DELIVERY'
                         ? 'border-sky-600 bg-sky-50/60 shadow-xs ring-1 ring-sky-600'
                         : 'border-gray-200 hover:border-gray-300 bg-white'
-                    }`}
+                      }`}
                   >
                     <div className="flex items-start justify-between">
                       <div className="flex items-center gap-2">
@@ -344,11 +441,10 @@ export function CheckoutView() {
                   {/* Option 2: Delivery Hub / Collection Point */}
                   <div
                     onClick={() => setDeliveryChannel('DELIVERY_HUB')}
-                    className={`cursor-pointer rounded-lg p-3.5 border-2 transition-all relative ${
-                      deliveryChannel === 'DELIVERY_HUB'
+                    className={`cursor-pointer rounded-lg p-3.5 border-2 transition-all relative ${deliveryChannel === 'DELIVERY_HUB'
                         ? 'border-sky-600 bg-sky-50/60 shadow-xs ring-1 ring-sky-600'
                         : 'border-gray-200 hover:border-gray-300 bg-white'
-                    }`}
+                      }`}
                   >
                     <div className="flex items-start justify-between">
                       <div className="flex items-center gap-2">
@@ -566,15 +662,52 @@ export function CheckoutView() {
           <Card className="p-4 sticky top-28 border border-gray-100 shadow-sm">
             <h2 className="font-bold text-base text-gray-900 mb-3 border-b pb-2">Order Summary</h2>
             <div className="space-y-2.5 max-h-56 overflow-y-auto text-sm mb-3 pr-1 scrollbar-thin">
-              {items.map((i) => (
-                <div key={i.id} className="flex gap-2.5 items-start">
-                  <img src={i.product.images[0]} alt="" className="w-10 h-10 object-cover rounded-md border shrink-0" />
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs font-medium text-gray-800 line-clamp-2 leading-snug">{i.product.name}</p>
-                    <p className="text-[11px] text-gray-500 mt-0.5">{formatBDT(i.product.price)} × {i.quantity}</p>
+              {items.map((i) => {
+                const isBundle = i.isBundle
+                const itemName = isBundle ? i.bundleName : i.product?.name
+                const itemPrice = isBundle ? (i.bundlePrice || 0) : (i.product?.price || 0)
+                const itemImg = isBundle
+                  ? (i.bundleItems?.[0]?.image || 'https://images.unsplash.com/photo-1592945403244-b3fbafd7f539?w=400&q=80')
+                  : (i.product?.images?.[0] || '')
+
+                return (
+                  <div key={i.id} className="space-y-1 pb-2 border-b border-gray-100 last:border-0 last:pb-0">
+                    <div className="flex gap-2.5 items-start">
+                      <img
+                        src={itemImg}
+                        alt=""
+                        onError={(e) => {
+                          e.currentTarget.onerror = null
+                          e.currentTarget.src = getProductPlaceholderSvg(itemName || 'Product')
+                        }}
+                        className="w-10 h-10 object-cover rounded-md border border-slate-200 shrink-0 bg-slate-100"
+                      />
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {isBundle && (
+                            <span className="text-[9px] font-extrabold bg-sky-100 text-sky-800 px-1.5 py-0.2 rounded border border-sky-200">
+                              Bundle
+                            </span>
+                          )}
+                          <p className="text-xs font-medium text-gray-800 line-clamp-2 leading-snug">{itemName}</p>
+                        </div>
+                        <p className="text-[11px] text-gray-500 mt-0.5">{formatBDT(itemPrice)} × {i.quantity}</p>
+                      </div>
+                    </div>
+
+                    {isBundle && i.bundleItems && Array.isArray(i.bundleItems) && (
+                      <div className="pl-12 text-[10px] text-slate-500 space-y-0.5">
+                        {i.bundleItems.map((sub: any, idx: number) => (
+                          <div key={idx} className="flex justify-between">
+                            <span>• {sub.quantity}× {sub.name} ({sub.variantLabel})</span>
+                            <span className="text-slate-400">৳{sub.unitPrice * sub.quantity}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                </div>
-              ))}
+                )
+              })}
             </div>
 
             <div className="space-y-2 text-xs border-t pt-2.5 text-gray-700">
@@ -598,6 +731,84 @@ export function CheckoutView() {
                   <span>Location: {currentLocation.name}</span>
                   <span>Est: {deliveryCalculation.estimatedDays}</span>
                 </div>
+              </div>
+
+              {/* Promo Code Discount Line Item */}
+              {appliedCoupon && (
+                <div className="p-2 bg-emerald-50/80 rounded border border-emerald-200/80 flex items-center justify-between text-xs">
+                  <div className="flex items-center gap-1.5 text-emerald-800 font-medium">
+                    <Tag className="h-3.5 w-3.5 text-emerald-600" />
+                    <span>Promo ({appliedCoupon.code})</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-emerald-700">-{formatBDT(couponDiscount)}</span>
+                    <button
+                      type="button"
+                      onClick={handleRemoveCoupon}
+                      className="text-gray-400 hover:text-red-500 p-0.5 rounded transition"
+                      title="Remove coupon"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Promo Code / Voucher Input Box */}
+              <div className="pt-2 border-t space-y-1.5">
+                <Label className="text-[11px] text-gray-600 font-semibold flex items-center gap-1">
+                  <Sparkles className="h-3 w-3 text-amber-500" />
+                  Have a Promo Code or Voucher?
+                </Label>
+                <div className="flex gap-1.5">
+                  <Input
+                    placeholder="e.g. SAVE50, WELCOME10"
+                    value={couponInput}
+                    onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault()
+                        handleApplyCoupon()
+                      }
+                    }}
+                    className="h-8 text-xs font-mono uppercase bg-white"
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => handleApplyCoupon()}
+                    disabled={couponLoading || !couponInput.trim()}
+                    className="h-8 px-3 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shrink-0"
+                  >
+                    {couponLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : 'Apply'}
+                  </Button>
+                </div>
+
+                {/* Quick available vouchers list */}
+                {availableCoupons.length > 0 && !appliedCoupon && (
+                  <div className="pt-1">
+                    <div className="text-[10px] text-gray-400 mb-1">Available Vouchers (click to apply):</div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {availableCoupons.map((c) => (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => {
+                            setCouponInput(c.code)
+                            handleApplyCoupon(c.code)
+                          }}
+                          className="inline-flex items-center gap-1 text-[10px] font-mono font-bold bg-amber-50 text-amber-900 border border-amber-200/90 hover:bg-amber-100 hover:border-amber-300 px-2 py-0.5 rounded-full transition cursor-pointer"
+                        >
+                          <Tag className="h-2.5 w-2.5 text-amber-600" />
+                          <span>{c.code}</span>
+                          <span className="text-amber-700 font-normal">
+                            ({c.discountType === 'PERCENTAGE' ? `${c.discountValue}% off` : `৳${c.discountValue} off`})
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="border-t pt-2.5 flex justify-between items-baseline font-bold text-sm">

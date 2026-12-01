@@ -26,7 +26,7 @@ export async function POST(req: NextRequest) {
       return validationErrorResponse(validation.error)
     }
 
-    const { phone, email, password, name, role, storeName, otpVerified } = validation.data
+    const { phone, email, password, name, role, storeName, shopSlug: clientSlug, referralCode, otpVerified } = validation.data
     const normalizedPhone = normalizePhone(phone)
 
     // 3. OTP verification requirement (check env toggle)
@@ -73,6 +73,49 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // Check referral user
+    let referredById: string | null = null
+    if (referralCode && referralCode.trim()) {
+      const cleanRef = referralCode.trim().toUpperCase()
+      const refUser = await db.user.findFirst({
+        where: {
+          OR: [
+            { affiliateCode: cleanRef },
+            { id: referralCode.trim() },
+          ],
+        },
+        select: { id: true },
+      })
+      if (refUser) {
+        referredById = refUser.id
+      }
+    }
+
+    // Generate unique affiliate code for new user
+    const randomHex = Math.random().toString(36).substring(2, 7).toUpperCase()
+    const autoAffiliateCode = `AFF-${randomHex}`
+
+    // Generate unique shopSlug if retailer
+    let finalShopSlug: string | null = null
+    if (role === 'RETAILER') {
+      const baseSlug = (clientSlug || storeName || name)
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '') || 'shop'
+
+      let candidate = baseSlug
+      let count = 1
+      while (true) {
+        const existing = await db.user.findFirst({ where: { shopSlug: candidate } })
+        if (!existing) {
+          finalShopSlug = candidate
+          break
+        }
+        candidate = `${baseSlug}-${count}`
+        count++
+      }
+    }
+
     // 5. Create user
     const hashed = await hashPassword(password)
     const user = await db.user.create({
@@ -84,6 +127,11 @@ export async function POST(req: NextRequest) {
         role,
         phoneVerified,
         storeName: role === 'RETAILER' ? storeName || null : null,
+        shopSlug: finalShopSlug,
+        affiliateCode: autoAffiliateCode,
+        referredById,
+        affiliateCommissionRate: 5.0,
+        affiliateBalance: 0.0,
       },
     })
 

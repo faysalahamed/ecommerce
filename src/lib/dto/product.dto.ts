@@ -27,11 +27,14 @@ export const ProductQuerySchema = z.object({
 
 export type ProductQueryInput = z.infer<typeof ProductQuerySchema>
 
-export const CreateProductSchema = z.object({
+export const BaseProductSchema = z.object({
   name: z.string().min(2, 'Product name must be at least 2 characters').max(255),
   description: z.string().min(5, 'Description must be at least 5 characters'),
   price: z.coerce.number().positive('Price must be greater than zero'),
   comparePrice: z.coerce.number().positive('Compare price must be positive').optional().nullable(),
+  purchasePrice: z.coerce.number().positive('Purchase price must be positive').optional().nullable(),
+  allowLossSale: z.boolean().default(false),
+  options: z.union([z.string(), z.array(z.any())]).optional().nullable(),
   stock: z.coerce.number().int().min(0, 'Stock cannot be negative').default(0),
   categoryId: z.string().min(1, 'Category is required'),
   images: z.array(z.string().url('Invalid image URL')).or(z.array(z.string())).default([]),
@@ -51,9 +54,38 @@ export const CreateProductSchema = z.object({
   status: z.enum(['ACTIVE', 'INACTIVE']).default('ACTIVE'),
 })
 
-export type CreateProductInput = z.infer<typeof CreateProductSchema>
+export const CreateProductSchema = BaseProductSchema.superRefine((data, ctx) => {
+  if (
+    data.purchasePrice !== undefined &&
+    data.purchasePrice !== null &&
+    data.price < data.purchasePrice &&
+    !data.allowLossSale
+  ) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: `Sales price (৳${data.price}) cannot be less than purchase value (৳${data.purchasePrice}) unless 'Allow Sale Below Purchase Value' is enabled.`,
+      path: ['price'],
+    })
+  }
+})
 
-export const UpdateProductSchema = CreateProductSchema.partial()
+export type CreateProductInput = z.infer<typeof BaseProductSchema>
+
+export const UpdateProductSchema = BaseProductSchema.partial().superRefine((data, ctx) => {
+  if (
+    data.price !== undefined &&
+    data.purchasePrice !== undefined &&
+    data.purchasePrice !== null &&
+    data.price < data.purchasePrice &&
+    !data.allowLossSale
+  ) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: `Sales price (৳${data.price}) cannot be less than purchase value (৳${data.purchasePrice}) unless 'Allow Sale Below Purchase Value' is enabled.`,
+      path: ['price'],
+    })
+  }
+})
 
 export type UpdateProductInput = z.infer<typeof UpdateProductSchema>
 
@@ -72,6 +104,7 @@ export interface RetailerSummaryDTO {
   id?: string
   name: string
   storeName?: string | null
+  avatar?: string | null
 }
 
 export interface ReviewSummaryDTO {
@@ -97,6 +130,11 @@ export interface ProductDTO {
   description: string
   price: number
   comparePrice: number | null
+  purchasePrice?: number | null
+  allowLossSale?: boolean
+  options?: any[] | null
+  grossProfit?: number | null
+  grossProfitMargin?: number | null
   images: string[]
   stock: number
   soldCount: number
@@ -117,6 +155,7 @@ export interface ProductDTO {
   videoUrl?: string | null
   returnPolicy?: string | null
   categoryId: string
+  retailerId?: string
   category?: CategorySummaryDTO
   retailer?: RetailerSummaryDTO
   createdAt?: string
@@ -134,13 +173,36 @@ export function toProductDTO(raw: any): ProductDTO {
     }
   }
 
+  let parsedOptions: any[] | null = null
+  if (Array.isArray(raw.options)) {
+    parsedOptions = raw.options
+  } else if (typeof raw.options === 'string' && raw.options.trim()) {
+    try {
+      parsedOptions = JSON.parse(raw.options)
+    } catch {
+      parsedOptions = null
+    }
+  }
+
+  const numericPrice = Number(raw.price)
+  const numericPurchasePrice =
+    raw.purchasePrice !== null && raw.purchasePrice !== undefined ? Number(raw.purchasePrice) : null
+  const grossProfit = numericPurchasePrice !== null ? numericPrice - numericPurchasePrice : null
+  const grossProfitMargin =
+    grossProfit !== null && numericPrice > 0 ? (grossProfit / numericPrice) * 100 : null
+
   return {
     id: raw.id,
     name: raw.name,
     slug: raw.slug,
     description: raw.description,
-    price: Number(raw.price),
+    price: numericPrice,
     comparePrice: raw.comparePrice !== null && raw.comparePrice !== undefined ? Number(raw.comparePrice) : null,
+    purchasePrice: numericPurchasePrice,
+    allowLossSale: Boolean(raw.allowLossSale),
+    options: parsedOptions,
+    grossProfit,
+    grossProfitMargin,
     images: parsedImages,
     stock: Number(raw.stock || 0),
     soldCount: Number(raw.soldCount || 0),
@@ -161,6 +223,7 @@ export function toProductDTO(raw: any): ProductDTO {
     videoUrl: raw.videoUrl || null,
     returnPolicy: raw.returnPolicy || null,
     categoryId: raw.categoryId,
+    retailerId: raw.retailerId || raw.retailer?.id || undefined,
     category: raw.category
       ? {
           id: raw.category.id,
@@ -174,6 +237,7 @@ export function toProductDTO(raw: any): ProductDTO {
           id: raw.retailer.id,
           name: raw.retailer.name,
           storeName: raw.retailer.storeName || null,
+          avatar: raw.retailer.avatar || null,
         }
       : undefined,
     createdAt: raw.createdAt ? new Date(raw.createdAt).toISOString() : undefined,

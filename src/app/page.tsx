@@ -5,6 +5,8 @@ import { useStore } from '@/lib/store'
 import { Header, type CategoryFE } from '@/components/ecommerce/header'
 import { Footer } from '@/components/ecommerce/footer'
 import { AuthModal } from '@/components/ecommerce/auth-modal'
+import { TrackOrderModal } from '@/components/ecommerce/track-order-modal'
+import { CustomerCareModal } from '@/components/ecommerce/customer-care-modal'
 import { HomeView } from '@/components/views/home-view'
 import { ProductDetailView } from '@/components/views/product-detail-view'
 import { ProductListView } from '@/components/views/product-list-view'
@@ -15,10 +17,17 @@ import { WishlistView } from '@/components/views/wishlist-view'
 import { DashboardView } from '@/components/views/dashboard-view'
 import { LoginView } from '@/components/views/login-view'
 import { ProductFormView } from '@/components/views/product-form-view'
+import { ShopView } from '@/components/views/shop-view'
+import { AboutUsView } from '@/components/views/about-us-view'
+import { ContactUsView } from '@/components/views/contact-us-view'
+import { FlexiBuilderView } from '@/components/bundles/flexi-builder-view'
 import { Button } from '@/components/ui/button'
 import { Database, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { motion, AnimatePresence } from 'framer-motion'
 import { BRAND } from '@/lib/brand'
+import { urlToView } from '@/lib/store'
+import { trackEvent } from '@/lib/visitor'
 
 export default function Home() {
   const view = useStore((s) => s.view)
@@ -51,29 +60,41 @@ export default function Home() {
       }
     }
 
-    function loadCategoriesInBackground() {
-      fetch('/api/categories')
-        .then((r) => r.json())
-        .then((catData) => {
-          if (!isMounted) return
-          const list = catData.categories || []
-          setCategories(list)
-          if (list.length === 0) {
-            setEmptyState(true)
-          }
-        })
-        .catch((e) => {
-          console.error('Background category load error:', e)
-        })
+    initSession()
+    // Pre-fetch site config so it's cached before any product view (categories loaded on-demand only)
+    fetchSiteConfig()
+
+    // 1. Initial URL deep-linking on first load (e.g. /products/123, /shop/tech-bazar, /about, /contact)
+    if (typeof window !== 'undefined') {
+      // Capture affiliate referral code if present in URL (e.g. ?ref=AFF-123)
+      const urlParams = new URLSearchParams(window.location.search)
+      const refCode = urlParams.get('ref') || urlParams.get('affiliate')
+      if (refCode) {
+        localStorage.setItem('affiliate_ref', refCode.trim())
+      }
+
+      const initialView = urlToView(window.location.pathname, window.location.search)
+      if (initialView.name !== 'home') {
+        useStore.getState().navigate(initialView, true)
+      } else {
+        // Track home page visit
+        trackEvent({ eventType: 'PAGE_VIEW', path: '/' })
+      }
     }
 
-    initSession()
-    loadCategoriesInBackground()
-    // Pre-fetch site config so it's cached before any product view
-    fetchSiteConfig()
+    // 2. Browser History Back / Forward popstate handler (ensures native browser navigation works properly)
+    const handlePopState = (e: PopStateEvent) => {
+      const targetView = e.state?.view || urlToView(window.location.pathname, window.location.search)
+      useStore.setState({ view: targetView })
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+      trackEvent({ eventType: 'PAGE_VIEW', path: window.location.pathname + window.location.search })
+    }
+
+    window.addEventListener('popstate', handlePopState)
 
     return () => {
       isMounted = false
+      window.removeEventListener('popstate', handlePopState)
     }
   }, [setUser, refreshCart, fetchSiteConfig])
 
@@ -151,28 +172,71 @@ export default function Home() {
     )
   }
 
+  // Dynamic unique view key for smooth transitions between views
+  const getViewKey = () => {
+    switch (view.name) {
+      case 'product':
+        return `product-${view.productId || ''}`
+      case 'category':
+        return `category-${view.categoryId || ''}`
+      case 'brand':
+        return `brand-${view.brand || ''}`
+      case 'search':
+        return `search-${view.query || ''}`
+      case 'flexi-box':
+        return `flexi-box-${view.slug || ''}`
+      case 'shop':
+        return `shop-${view.shopSlug || ''}`
+      case 'dashboard':
+        return `dashboard-${view.tab || ''}`
+      case 'order-success':
+        return `order-success-${view.orderId || ''}`
+      case 'product-form':
+        return `product-form-${view.productId || 'new'}`
+      default:
+        return view.name
+    }
+  }
+
   return (
-    <div className="min-h-screen flex flex-col bg-gray-50">
-      <Header categories={categories} />
-      <main className="flex-1">
-        {view.name === 'home' && <HomeView categories={categories} />}
-        {view.name === 'login' && <LoginView initialMode="login" />}
-        {view.name === 'register' && <LoginView initialMode="register" />}
-        {view.name === 'product-form' && <ProductFormView productId={view.productId} categories={categories} />}
-        {view.name === 'product' && <ProductDetailView />}
-        {view.name === 'category' && <ProductListView />}
-        {view.name === 'brand' && <ProductListView />}
-        {view.name === 'search' && <ProductListView />}
-        {view.name === 'flash-sale' && <ProductListView />}
-        {view.name === 'featured' && <ProductListView />}
-        {view.name === 'cart' && <CartView />}
-        {view.name === 'checkout' && <CheckoutView />}
-        {view.name === 'order-success' && <OrderSuccessView />}
-        {view.name === 'wishlist' && <WishlistView />}
-        {view.name === 'dashboard' && <DashboardView categories={categories} />}
+    <div className="min-h-screen flex flex-col bg-[#F1F5F9]">
+      {view.name !== 'dashboard' && <Header categories={categories} />}
+      <main className="flex-1 overflow-x-clip">
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={getViewKey()}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            className="w-full"
+          >
+            {view.name === 'home' && <HomeView categories={categories} />}
+            {view.name === 'login' && <LoginView initialMode="login" />}
+            {view.name === 'register' && <LoginView initialMode="register" />}
+            {view.name === 'product-form' && <ProductFormView productId={view.productId} categories={categories} />}
+            {view.name === 'product' && <ProductDetailView />}
+            {view.name === 'category' && <ProductListView />}
+            {view.name === 'brand' && <ProductListView />}
+            {view.name === 'search' && <ProductListView />}
+            {view.name === 'flash-sale' && <ProductListView />}
+            {view.name === 'featured' && <ProductListView />}
+            {view.name === 'cart' && <CartView />}
+            {view.name === 'checkout' && <CheckoutView />}
+            {view.name === 'order-success' && <OrderSuccessView />}
+            {view.name === 'wishlist' && <WishlistView />}
+            {view.name === 'shop' && <ShopView />}
+            {view.name === 'about' && <AboutUsView />}
+            {view.name === 'contact' && <ContactUsView />}
+            {view.name === 'flexi-box' && <FlexiBuilderView slug={view.slug} />}
+            {view.name === 'dashboard' && <DashboardView categories={categories} />}
+          </motion.div>
+        </AnimatePresence>
       </main>
-      <Footer categories={categories} />
+      {view.name !== 'dashboard' && <Footer categories={categories} />}
       <AuthModal />
+      <TrackOrderModal />
+      <CustomerCareModal />
     </div>
   )
 }

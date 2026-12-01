@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Heart, Star, ShoppingCart } from 'lucide-react'
 import { formatBDT, discountPercent } from '@/lib/format'
 import { toast } from 'sonner'
+import { getProductPlaceholderSvg, getCuratedProductImage } from '@/lib/product-fallback-image'
 import { useState } from 'react'
 
 export interface ProductFE {
@@ -34,8 +35,28 @@ export interface ProductFE {
   returnPolicy?: string | null
   isFlashSale?: boolean
   isFeatured?: boolean
+  purchasePrice?: number | null
+  allowLossSale?: boolean
+  options?: any[] | null
+  sellerMetrics?: {
+    positiveSellerPct: number | null
+    shipOnTimePct: number | null
+    chatResponsePct: number | null
+    totalReviews: number
+    totalOrders: number
+    totalQuestions: number
+  } | null
+  retailerId?: string
   category?: { id: string; name: string }
-  retailer?: { name: string; storeName?: string | null }
+  retailer?: {
+    id?: string
+    name: string
+    storeName?: string | null
+    avatar?: string | null
+    shopSlug?: string | null
+    shopBanner?: string | null
+    shopBio?: string | null
+  }
 }
 
 export function ProductCard({ product, compact = false }: { product: ProductFE; compact?: boolean }) {
@@ -46,10 +67,28 @@ export function ProductCard({ product, compact = false }: { product: ProductFE; 
   const refreshCart = useStore((s) => s.refreshCart)
   const prefetchProduct = useStore((s) => s.prefetchProduct)
   const seedProductPreview = useStore((s) => s.seedProductPreview)
+  const siteConfig = useStore((s) => s.siteConfig)
   const [wishlistLoading, setWishlistLoading] = useState(false)
   const [adding, setAdding] = useState(false)
 
   const discount = discountPercent(product.price, product.comparePrice)
+
+  // Dynamic Flash Sale badge determination:
+  // ONLY render the "FLASH" badge if:
+  // 1. The product is enrolled in flash sale (product.isFlashSale === true)
+  // 2. The product has a legitimate active promotional discount offer (comparePrice > price)
+  // 3. The site-wide flash sale campaign is actively running (enabled and within schedule)
+  const isFlashSaleActive = Boolean(
+    product.isFlashSale &&
+    product.comparePrice &&
+    product.comparePrice > product.price &&
+    (discount ?? 0) > 0 &&
+    (!siteConfig?.flashSaleConfig || (
+      siteConfig.flashSaleConfig.enabled !== false &&
+      (!siteConfig.flashSaleConfig.startTime || Date.now() >= new Date(siteConfig.flashSaleConfig.startTime).getTime()) &&
+      (!siteConfig.flashSaleConfig.endTime || Date.now() <= new Date(siteConfig.flashSaleConfig.endTime).getTime())
+    ))
+  )
 
   // Helper: handle a 401 response by clearing stale user state + opening login modal.
   // This recovers from cases where the Zustand store has a stale `user` object
@@ -118,6 +157,10 @@ export function ProductCard({ product, compact = false }: { product: ProductFE; 
     }
   }
 
+  const mainImage = (product.images && product.images.length > 0 && product.images[0])
+    ? product.images[0]
+    : getCuratedProductImage(product.name)
+
   return (
     <Card
       onMouseEnter={() => prefetchProduct(product.id)}
@@ -125,13 +168,17 @@ export function ProductCard({ product, compact = false }: { product: ProductFE; 
         seedProductPreview(product)
         navigate({ name: 'product', productId: product.id })
       }}
-      className="group cursor-pointer overflow-hidden bg-white hover:shadow-md transition-all duration-200 hover:-translate-y-0.5 border border-gray-100 hover:border-sky-300 relative rounded-lg flex flex-col justify-between"
+      className="group cursor-pointer overflow-hidden bg-white hover:bg-slate-50/40 shadow-xs hover:shadow-lg transition-all duration-300 hover:-translate-y-1 border border-slate-200/90 hover:border-sky-500 relative rounded-xl flex flex-col justify-between ring-1 ring-black/[0.04]"
     >
       {/* Top Image Box */}
-      <div className="relative w-full aspect-square bg-gray-50 overflow-hidden shrink-0">
+      <div className="relative w-full aspect-square bg-slate-100/90 overflow-hidden shrink-0 border-b border-slate-100">
         <img
-          src={product.images[0] || 'https://picsum.photos/seed/placeholder/400/400'}
+          src={mainImage}
           alt={product.name}
+          onError={(e) => {
+            e.currentTarget.onerror = null
+            e.currentTarget.src = getProductPlaceholderSvg(product.name)
+          }}
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
           loading="lazy"
         />
@@ -143,8 +190,8 @@ export function ProductCard({ product, compact = false }: { product: ProductFE; 
           </span>
         )}
 
-        {/* Flash sale badge */}
-        {product.isFlashSale && (
+        {/* Flash sale badge - Dynamic: only shown when an active discounted flash offer exists */}
+        {isFlashSaleActive && (
           <span className="absolute top-1.5 right-1.5 z-10 bg-red-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded-sm uppercase tracking-wider shadow-2xs">
             FLASH
           </span>

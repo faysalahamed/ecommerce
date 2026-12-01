@@ -57,7 +57,7 @@ export async function GET(req: NextRequest) {
       // Extract purchased product IDs
       const purchasedProductIds = userOrders
         .flatMap((o) => o.items.map((it) => it.productId))
-        .filter(Boolean)
+        .filter((id): id is string => Boolean(id))
 
       if (purchasedProductIds.length > 0) {
         const purchasedProducts = await db.product.findMany({
