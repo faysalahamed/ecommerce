@@ -26,7 +26,10 @@ model User {
   email         String?    @unique
   password      String
   name          String
-  role          String     @default("CUSTOMER") // ADMIN | RETAILER | CUSTOMER
+  role          String     @default("CUSTOMER") // ADMIN | RETAILER | ORDER_MANAGER | CUSTOMER | custom RbacRole.name
+  customMenus   String?    // JSON array of direct menu keys assigned to this user
+  customRights  String?    // JSON array of direct right keys granted to this user
+  deniedRights  String?    // JSON array of right keys explicitly denied for this user
   phoneVerified Boolean    @default(false)
   address       String?
   avatar        String?
@@ -392,4 +395,31 @@ model Media {
   updatedAt DateTime @updatedAt
 
   @@index([createdAt])
+}
+
+model RbacRole {
+  id          String   @id @default(cuid())
+  name        String   @unique // e.g., ADMIN, ORDER_MANAGER, RETAILER, CUSTOMER, CATALOG_MANAGER
+  label       String
+  description String?
+  isSystem    Boolean  @default(false)
+  menus       String   @default("[]") // JSON array of menu IDs
+  rights      String   @default("[]") // JSON array of right keys
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([name])
+}
+
+model RbacRight {
+  id          String   @id @default(cuid())
+  key         String   @unique // e.g., product.view, product.update, product.field.price
+  label       String
+  module      String   // products, orders, catalog, users, finance, cms, rbac
+  description String?
+  isSystem    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([module])
 }

@@ -4,6 +4,7 @@ import { db } from '@/lib/db'
 import { getSession } from '@/lib/auth'
 import { UpdateProductSchema, toProductDTO } from '@/lib/dto'
 import { calculateSellerMetrics } from '@/lib/seller-metrics'
+import { getUserEffectivePermissions, checkServerRight } from '@/lib/rbac'
 import {
   successResponse,
   errorResponse,
@@ -72,7 +73,16 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
     const existing = await db.product.findUnique({ where: { id } })
     if (!existing) return errorResponse('Product not found', 404)
 
-    if (session.role !== 'ADMIN' && existing.retailerId !== session.userId) {
+    const perm = await getUserEffectivePermissions(session.userId)
+    const isAdmin = session.role === 'ADMIN'
+    if (!isAdmin && (!perm || !perm.rights.includes('product.update'))) {
+      return errorResponse(
+        'Forbidden: You have view-only access and do not have permission (product.update) to modify product data.',
+        403
+      )
+    }
+
+    if (session.role === 'RETAILER' && existing.retailerId !== session.userId) {
       return errorResponse('Forbidden: You can only edit your own products', 403)
     }
 
@@ -83,6 +93,38 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
     }
 
     const input = validation.data
+
+    // Field-level RBAC enforcement (for non-ADMIN users)
+    if (!isAdmin && perm) {
+      const priceChanged =
+        (input.price !== undefined && input.price !== existing.price) ||
+        (input.comparePrice !== undefined && input.comparePrice !== existing.comparePrice)
+      if (priceChanged && !perm.rights.includes('product.field.price')) {
+        return errorResponse('Forbidden: You do not have permission (product.field.price) to update product price.', 403)
+      }
+
+      const purchaseChanged =
+        (input.purchasePrice !== undefined && input.purchasePrice !== existing.purchasePrice) ||
+        (input.allowLossSale !== undefined && input.allowLossSale !== existing.allowLossSale)
+      if (purchaseChanged && !perm.rights.includes('product.field.purchasePrice')) {
+        return errorResponse('Forbidden: You do not have permission (product.field.purchasePrice) to update purchase value.', 403)
+      }
+
+      const stockChanged =
+        (input.stock !== undefined && input.stock !== existing.stock) ||
+        (input.sku !== undefined && input.sku !== existing.sku)
+      if (stockChanged && !perm.rights.includes('product.field.stock')) {
+        return errorResponse('Forbidden: You do not have permission (product.field.stock) to update stock or SKU.', 403)
+      }
+
+      const statusChanged =
+        (input.status !== undefined && input.status !== existing.status) ||
+        (input.isFlashSale !== undefined && input.isFlashSale !== existing.isFlashSale) ||
+        (input.isFeatured !== undefined && input.isFeatured !== existing.isFeatured)
+      if (statusChanged && !perm.rights.includes('product.field.status')) {
+        return errorResponse('Forbidden: You do not have permission (product.field.status) to update product status or badges.', 403)
+      }
+    }
 
     const effectivePrice = input.price !== undefined ? input.price : existing.price
     const effectivePurchasePrice =
@@ -192,7 +234,12 @@ export async function DELETE(_req: NextRequest, ctx: { params: Promise<{ id: str
     const existing = await db.product.findUnique({ where: { id } })
     if (!existing) return errorResponse('Product not found', 404)
 
-    if (session.role !== 'ADMIN' && existing.retailerId !== session.userId) {
+    const { allowed } = await checkServerRight(session.userId, 'product.delete')
+    if (session.role !== 'ADMIN' && !allowed) {
+      return errorResponse('Forbidden: You do not have permission (product.delete) to delete products', 403)
+    }
+
+    if (session.role === 'RETAILER' && existing.retailerId !== session.userId) {
       return errorResponse('Forbidden: You can only delete your own products', 403)
     }
 

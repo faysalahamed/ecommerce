@@ -93,6 +93,7 @@ import { MediaManagerPanel } from '@/components/dashboard/media-manager-panel'
 import {
   DEFAULT_ROLE_PERMISSIONS,
   isMenuAllowedForRole,
+  hasRight,
   type RolePermissionsMap,
 } from '@/lib/permissions'
 import { toast } from 'sonner'
@@ -1440,7 +1441,7 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
               </span>
             )}
 
-            {isMenuAllowedForRole(user.role, 'overview', rolePermissions) && (
+            {isMenuAllowedForRole(user.role, 'overview', rolePermissions, user?.effectiveMenus) && (
               <SidebarNavItem
                 active={activeMenu === 'overview'}
                 onClick={() => handleSelectMenu('overview')}
@@ -1450,7 +1451,7 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
               />
             )}
 
-            {isMenuAllowedForRole(user.role, 'profile', rolePermissions) && (
+            {isMenuAllowedForRole(user.role, 'profile', rolePermissions, user?.effectiveMenus) && (
               <SidebarNavItem
                 active={activeMenu === 'profile'}
                 onClick={() => handleSelectMenu('profile')}
@@ -1460,7 +1461,7 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
               />
             )}
 
-            {isMenuAllowedForRole(user.role, 'products', rolePermissions) && (
+            {isMenuAllowedForRole(user.role, 'products', rolePermissions, user?.effectiveMenus) && (
               <SidebarNavItem
                 active={activeMenu === 'products'}
                 onClick={() => handleSelectMenu('products')}
@@ -1471,7 +1472,7 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
               />
             )}
 
-            {isMenuAllowedForRole(user.role, 'categories', rolePermissions) && (
+            {isMenuAllowedForRole(user.role, 'categories', rolePermissions, user?.effectiveMenus) && (
               <SidebarNavItem
                 active={activeMenu === 'categories'}
                 onClick={() => handleSelectMenu('categories')}
@@ -1482,7 +1483,7 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
               />
             )}
 
-            {isMenuAllowedForRole(user.role, 'brands', rolePermissions) && (
+            {isMenuAllowedForRole(user.role, 'brands', rolePermissions, user?.effectiveMenus) && (
               <SidebarNavItem
                 active={activeMenu === 'brands'}
                 onClick={() => handleSelectMenu('brands')}
@@ -1492,7 +1493,7 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
               />
             )}
 
-            {isMenuAllowedForRole(user.role, 'media', rolePermissions) && (
+            {isMenuAllowedForRole(user.role, 'media', rolePermissions, user?.effectiveMenus) && (
               <SidebarNavItem
                 active={activeMenu === 'media'}
                 onClick={() => handleSelectMenu('media')}
@@ -1502,7 +1503,7 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
               />
             )}
 
-            {isMenuAllowedForRole(user.role, 'orders', rolePermissions) && (
+            {isMenuAllowedForRole(user.role, 'orders', rolePermissions, user?.effectiveMenus) && (
               <SidebarNavItem
                 active={activeMenu === 'orders'}
                 onClick={() => handleSelectMenu('orders')}
@@ -1513,7 +1514,7 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
               />
             )}
 
-            {isMenuAllowedForRole(user.role, 'coupons', rolePermissions) && (
+            {isMenuAllowedForRole(user.role, 'coupons', rolePermissions, user?.effectiveMenus) && (
               <SidebarNavItem
                 active={activeMenu === 'coupons'}
                 onClick={() => handleSelectMenu('coupons')}
@@ -1523,7 +1524,7 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
               />
             )}
 
-            {isMenuAllowedForRole(user.role, 'affiliate', rolePermissions) && (
+            {isMenuAllowedForRole(user.role, 'affiliate', rolePermissions, user?.effectiveMenus) && (
               <SidebarNavItem
                 active={activeMenu === 'affiliate'}
                 onClick={() => handleSelectMenu('affiliate')}
@@ -1533,7 +1534,7 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
               />
             )}
 
-            {isMenuAllowedForRole(user.role, 'users', rolePermissions) && (
+            {isMenuAllowedForRole(user.role, 'users', rolePermissions, user?.effectiveMenus) && (
               <SidebarNavItem
                 active={activeMenu === 'users'}
                 onClick={() => handleSelectMenu('users')}
@@ -1547,11 +1548,13 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
 
           {/* Navigation Links Group 2: Website Setup & Configuration */}
           {(user.role === 'ADMIN' ||
-            isMenuAllowedForRole(user.role, 'sliders', rolePermissions) ||
-            isMenuAllowedForRole(user.role, 'promo-banner', rolePermissions) ||
-            isMenuAllowedForRole(user.role, 'delivery-setup', rolePermissions) ||
-            isMenuAllowedForRole(user.role, 'flash-sale', rolePermissions) ||
-            isMenuAllowedForRole(user.role, 'topbar-config', rolePermissions)) && (
+            hasRight(user.effectiveRights, 'rbac.manage', user.role) ||
+            isMenuAllowedForRole(user.role, 'sliders', rolePermissions, user?.effectiveMenus) ||
+            isMenuAllowedForRole(user.role, 'promo-banner', rolePermissions, user?.effectiveMenus) ||
+            isMenuAllowedForRole(user.role, 'delivery-setup', rolePermissions, user?.effectiveMenus) ||
+            isMenuAllowedForRole(user.role, 'flash-sale', rolePermissions, user?.effectiveMenus) ||
+            isMenuAllowedForRole(user.role, 'topbar-config', rolePermissions, user?.effectiveMenus) ||
+            isMenuAllowedForRole(user.role, 'bundles', rolePermissions, user?.effectiveMenus)) && (
             <div className="space-y-1 pt-3 border-t border-slate-100">
               {!isDesktopCollapsed && (
                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-3 block mb-1">
@@ -1559,7 +1562,7 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
                 </span>
               )}
 
-              {isMenuAllowedForRole(user.role, 'sliders', rolePermissions) && (
+              {isMenuAllowedForRole(user.role, 'sliders', rolePermissions, user?.effectiveMenus) && (
                 <SidebarNavItem
                   active={activeMenu === 'sliders'}
                   onClick={() => handleSelectMenu('sliders')}
@@ -1571,7 +1574,7 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
                 />
               )}
 
-              {isMenuAllowedForRole(user.role, 'promo-banner', rolePermissions) && (
+              {isMenuAllowedForRole(user.role, 'promo-banner', rolePermissions, user?.effectiveMenus) && (
                 <SidebarNavItem
                   active={activeMenu === 'promo-banner'}
                   onClick={() => handleSelectMenu('promo-banner')}
@@ -1582,7 +1585,7 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
                 />
               )}
 
-              {isMenuAllowedForRole(user.role, 'delivery-setup', rolePermissions) && (
+              {isMenuAllowedForRole(user.role, 'delivery-setup', rolePermissions, user?.effectiveMenus) && (
                 <SidebarNavItem
                   active={activeMenu === 'delivery-setup'}
                   onClick={() => handleSelectMenu('delivery-setup')}
@@ -1593,7 +1596,7 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
                 />
               )}
 
-              {isMenuAllowedForRole(user.role, 'flash-sale', rolePermissions) && (
+              {isMenuAllowedForRole(user.role, 'flash-sale', rolePermissions, user?.effectiveMenus) && (
                 <SidebarNavItem
                   active={activeMenu === 'flash-sale'}
                   onClick={() => handleSelectMenu('flash-sale')}
@@ -1604,7 +1607,7 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
                 />
               )}
 
-              {isMenuAllowedForRole(user.role, 'topbar-config', rolePermissions) && (
+              {isMenuAllowedForRole(user.role, 'topbar-config', rolePermissions, user?.effectiveMenus) && (
                 <SidebarNavItem
                   active={activeMenu === 'topbar-config'}
                   onClick={() => handleSelectMenu('topbar-config')}
@@ -1615,7 +1618,7 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
                 />
               )}
 
-              {isMenuAllowedForRole(user.role, 'bundles', rolePermissions) && (
+              {isMenuAllowedForRole(user.role, 'bundles', rolePermissions, user?.effectiveMenus) && (
                 <SidebarNavItem
                   active={activeMenu === 'bundles'}
                   onClick={() => handleSelectMenu('bundles')}
@@ -1627,7 +1630,7 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
                 />
               )}
 
-              {user.role === 'ADMIN' && (
+              {(user.role === 'ADMIN' || hasRight(user.effectiveRights, 'rbac.manage', user.role)) && (
                 <SidebarNavItem
                   active={activeMenu === 'role-permissions'}
                   onClick={() => handleSelectMenu('role-permissions')}
@@ -1709,7 +1712,7 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
               <Home className="h-3.5 w-3.5 mr-1.5 text-sky-600" /> View Store
             </Button>
 
-            {user.role !== 'CUSTOMER' && (
+            {hasRight(user.effectiveRights, 'product.create', user.role) && (
               <Button
                 size="sm"
                 onClick={() => {
@@ -1774,14 +1777,14 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
           {/* ========================================================= */}
           {/* PAGE: MY PROFILE & SECURITY (All Permitted Users)         */}
           {/* ========================================================= */}
-          {activeMenu === 'profile' && isMenuAllowedForRole(user.role, 'profile', rolePermissions) && (
+          {activeMenu === 'profile' && isMenuAllowedForRole(user.role, 'profile', rolePermissions, user?.effectiveMenus) && (
             <UserProfilePanel user={user} onUserUpdated={(u) => setUser(u)} />
           )}
 
           {/* ========================================================= */}
           {/* PAGE 1: OVERVIEW & STATS (ShopVista Bento Design)         */}
           {/* ========================================================= */}
-          {activeMenu === 'overview' && isMenuAllowedForRole(user.role, 'overview', rolePermissions) && (() => {
+          {activeMenu === 'overview' && isMenuAllowedForRole(user.role, 'overview', rolePermissions, user?.effectiveMenus) && (() => {
             const pendingOrders = orders.filter((o) => o.status === 'PENDING').length
             const processingOrders = orders.filter((o) => o.status === 'PROCESSING').length
             const shippedOrders = orders.filter((o) => o.status === 'SHIPPED').length
@@ -2343,15 +2346,17 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
                     Manage catalog listings, pricing, stock levels, and specifications
                   </p>
                 </div>
-                <Button
-                  onClick={() => {
-                    setEditingProduct(null)
-                    setFormOpen(true)
-                  }}
-                  className="bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs h-8"
-                >
-                  <Plus className="h-3.5 w-3.5 mr-1" /> Add Product
-                </Button>
+                {hasRight(user.effectiveRights, 'product.create', user.role) && (
+                  <Button
+                    onClick={() => {
+                      setEditingProduct(null)
+                      setFormOpen(true)
+                    }}
+                    className="bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs h-8"
+                  >
+                    <Plus className="h-3.5 w-3.5 mr-1" /> Add Product
+                  </Button>
+                )}
               </div>
 
               {/* Search & Filter Toolbar */}
@@ -2448,34 +2453,57 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
                             </TableCell>
                             <TableCell className="text-right">
                               <div className="flex gap-1 justify-end">
-                                <Button
-                                  size="icon"
-                                  variant="ghost"
-                                  onClick={() => {
-                                    setEditingProduct(p)
-                                    setFormOpen(true)
-                                  }}
-                                  aria-label="edit"
-                                  className="h-7 w-7 text-gray-600 hover:text-sky-600"
-                                >
-                                  <Edit className="h-3.5 w-3.5" />
-                                </Button>
-                                <Button
-                                  size="icon"
-                                  variant="ghost"
-                                  onClick={async () => {
-                                    if (!confirm('Are you sure you want to delete this product?')) return
-                                    const r = await fetch(`/api/products/${p.id}`, { method: 'DELETE' })
-                                    if (r.ok) {
-                                      toast.success('Product deleted')
-                                      fetchProductsPage(productPage)
-                                    }
-                                  }}
-                                  className="h-7 w-7 text-red-500 hover:text-red-700"
-                                  aria-label="delete"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </Button>
+                                {hasRight(user.effectiveRights, 'product.update', user.role) ? (
+                                  <Button
+                                    size="icon"
+                                    variant="ghost"
+                                    onClick={() => {
+                                      setEditingProduct(p)
+                                      setFormOpen(true)
+                                    }}
+                                    aria-label="edit"
+                                    title="Edit Product"
+                                    className="h-7 w-7 text-gray-600 hover:text-sky-600"
+                                  >
+                                    <Edit className="h-3.5 w-3.5" />
+                                  </Button>
+                                ) : hasRight(user.effectiveRights, 'product.view', user.role) ? (
+                                  <Button
+                                    size="icon"
+                                    variant="ghost"
+                                    onClick={() => {
+                                      setEditingProduct(p)
+                                      setFormOpen(true)
+                                    }}
+                                    aria-label="view"
+                                    title="View Product (Read-Only)"
+                                    className="h-7 w-7 text-sky-600 hover:bg-sky-50"
+                                  >
+                                    <Eye className="h-3.5 w-3.5" />
+                                  </Button>
+                                ) : null}
+                                {hasRight(user.effectiveRights, 'product.delete', user.role) && (
+                                  <Button
+                                    size="icon"
+                                    variant="ghost"
+                                    onClick={async () => {
+                                      if (!confirm('Are you sure you want to delete this product?')) return
+                                      const r = await fetch(`/api/products/${p.id}`, { method: 'DELETE' })
+                                      const data = await r.json().catch(() => ({}))
+                                      if (r.ok) {
+                                        toast.success('Product deleted')
+                                        fetchProductsPage(productPage)
+                                      } else {
+                                        toast.error(data.error || 'Failed to delete product')
+                                      }
+                                    }}
+                                    className="h-7 w-7 text-red-500 hover:text-red-700"
+                                    aria-label="delete"
+                                    title="Delete Product"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </Button>
+                                )}
                               </div>
                             </TableCell>
                           </TableRow>
@@ -2707,7 +2735,7 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
           {/* ========================================================= */}
           {/* PAGE 3: ORDERS (GMAIL-STYLE INBOX WITH MASTER-DETAIL)     */}
           {/* ========================================================= */}
-          {activeMenu === 'orders' && isMenuAllowedForRole(user.role, 'orders', rolePermissions) && (
+          {activeMenu === 'orders' && isMenuAllowedForRole(user.role, 'orders', rolePermissions, user?.effectiveMenus) && (
             <div className="space-y-4">
               <div className="flex justify-between items-center flex-wrap gap-2 pb-1">
                 <div>
@@ -4589,35 +4617,35 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
           {/* ========================================================= */}
           {/* PAGE: BRAND MANAGEMENT                                    */}
           {/* ========================================================= */}
-          {activeMenu === 'brands' && isMenuAllowedForRole(user.role, 'brands', rolePermissions) && (
+          {activeMenu === 'brands' && isMenuAllowedForRole(user.role, 'brands', rolePermissions, user?.effectiveMenus) && (
             <BrandsPanel />
           )}
 
           {/* ========================================================= */}
           {/* PAGE: MEDIA LIBRARY                                       */}
           {/* ========================================================= */}
-          {activeMenu === 'media' && isMenuAllowedForRole(user.role, 'media', rolePermissions) && (
+          {activeMenu === 'media' && isMenuAllowedForRole(user.role, 'media', rolePermissions, user?.effectiveMenus) && (
             <MediaManagerPanel />
           )}
 
           {/* ========================================================= */}
           {/* PAGE: PROMO CODES & COUPONS                               */}
           {/* ========================================================= */}
-          {activeMenu === 'coupons' && isMenuAllowedForRole(user.role, 'coupons', rolePermissions) && (
+          {activeMenu === 'coupons' && isMenuAllowedForRole(user.role, 'coupons', rolePermissions, user?.effectiveMenus) && (
             <CouponsPanel />
           )}
 
           {/* ========================================================= */}
           {/* PAGE: AFFILIATE & REPRESENTATIVE HUB                      */}
           {/* ========================================================= */}
-          {activeMenu === 'affiliate' && isMenuAllowedForRole(user.role, 'affiliate', rolePermissions) && (
+          {activeMenu === 'affiliate' && isMenuAllowedForRole(user.role, 'affiliate', rolePermissions, user?.effectiveMenus) && (
             <AffiliatePanel />
           )}
 
           {/* ========================================================= */}
-          {/* PAGE: ROLE & MENU PERMISSIONS (ADMIN ONLY)                */}
+          {/* PAGE: ROLE & MENU PERMISSIONS (ADMIN / RBAC.MANAGE)       */}
           {/* ========================================================= */}
-          {activeMenu === 'role-permissions' && user.role === 'ADMIN' && (
+          {activeMenu === 'role-permissions' && (user.role === 'ADMIN' || hasRight(user.effectiveRights, 'rbac.manage', user.role)) && (
             <RolePermissionsPanel
               initialPermissions={rolePermissions}
               onPermissionsUpdated={(newMap) => setRolePermissions(newMap)}
@@ -4627,12 +4655,12 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
           {/* ========================================================= */}
           {/* PAGE: FLEXI-PACKAGE BUILDER (CONFIG-DRIVEN BUNDLES)       */}
           {/* ========================================================= */}
-          {activeMenu === 'bundles' && isMenuAllowedForRole(user.role, 'bundles', rolePermissions) && (
+          {activeMenu === 'bundles' && isMenuAllowedForRole(user.role, 'bundles', rolePermissions, user?.effectiveMenus) && (
             <BundlesPanel user={user} />
           )}
 
           {/* Access Denied Guard if a user tries to access a restricted menu */}
-          {!isMenuAllowedForRole(user.role, activeMenu, rolePermissions) && (
+          {!isMenuAllowedForRole(user.role, activeMenu, rolePermissions, user?.effectiveMenus) && (
             <Card className="p-8 text-center space-y-4 max-w-md mx-auto my-12 border-red-200 bg-red-50/60 shadow-xs">
               <div className="w-12 h-12 rounded-full bg-red-100 flex items-center justify-center text-red-600 mx-auto">
                 <Shield className="w-6 h-6" />

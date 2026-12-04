@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server'
 import { Prisma } from '@prisma/client'
 import { db } from '@/lib/db'
 import { getSession } from '@/lib/auth'
+import { checkServerRight } from '@/lib/rbac'
 import {
   ProductQuerySchema,
   CreateProductSchema,
@@ -127,8 +128,9 @@ export async function POST(req: NextRequest) {
   try {
     const session = await getSession()
     if (!session) return errorResponse('Unauthorized', 401)
-    if (!['RETAILER', 'ADMIN'].includes(session.role)) {
-      return errorResponse('Only retailers and admins can create products', 403)
+    const { allowed } = await checkServerRight(session.userId, 'product.create')
+    if (!allowed && session.role !== 'ADMIN') {
+      return errorResponse('Forbidden: You do not have permission (product.create) to create products', 403)
     }
 
     const body = await req.json().catch(() => ({}))

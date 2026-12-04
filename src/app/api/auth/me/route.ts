@@ -3,6 +3,7 @@ import { db } from '@/lib/db'
 import { getSession } from '@/lib/auth'
 import { toUserDTO } from '@/lib/dto'
 import { successResponse } from '@/lib/api-response'
+import { getUserEffectivePermissions } from '@/lib/rbac'
 
 export async function GET() {
   try {
@@ -32,8 +33,16 @@ export async function GET() {
         createdAt: true,
       },
     })
+    if (!user) {
+      return successResponse({ user: null })
+    }
+    const effective = await getUserEffectivePermissions(user.id)
     return successResponse({
-      user: user ? toUserDTO(user) : null,
+      user: {
+        ...toUserDTO(user),
+        effectiveMenus: effective?.menus || [],
+        effectiveRights: effective?.rights || [],
+      },
     })
   } catch (e) {
     console.error('Me error:', e)

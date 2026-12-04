@@ -186,24 +186,59 @@ export function GmailOrdersInbox({ orders, user, loading = false, onRefresh }: G
       return
     }
 
+    const requiredSourceStatus: Record<'CONFIRMED' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED', string[]> = {
+      CONFIRMED: ['PENDING'],
+      SHIPPED: ['CONFIRMED'],
+      DELIVERED: ['SHIPPED'],
+      CANCELLED: ['PENDING', 'CONFIRMED', 'SHIPPED'],
+    }
+
+    const selectedOrdersList = orders.filter((o) => selectedIds.has(o.id))
+    const eligibleOrders = selectedOrdersList.filter((o) =>
+      requiredSourceStatus[newStatus].includes(o.status)
+    )
+
+    if (eligibleOrders.length === 0) {
+      if (newStatus === 'CONFIRMED') {
+        toast.error('Only pending orders can be confirmed. Confirmed orders cannot be reconfirmed.')
+      } else if (newStatus === 'SHIPPED') {
+        toast.error('Order must be confirmed before it can be shipped.')
+      } else if (newStatus === 'DELIVERED') {
+        toast.error('Only shipped orders can be marked as delivered.')
+      } else {
+        toast.error('Selected orders cannot be cancelled.')
+      }
+      return
+    }
+
     if (newStatus === 'CANCELLED') {
-      const confirmed = window.confirm(`Are you sure you want to cancel ${selectedIds.size} selected order(s)?`)
+      const confirmed = window.confirm(`Are you sure you want to cancel ${eligibleOrders.length} selected order(s)?`)
       if (!confirmed) return
     }
 
     setIsBulkOperating(true)
     try {
-      const orderIds = Array.from(selectedIds)
-      await Promise.all(
-        orderIds.map((orderId) =>
-          fetch('/api/orders', {
+      const results = await Promise.all(
+        eligibleOrders.map(async (order) => {
+          const res = await fetch('/api/orders', {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ orderId, status: newStatus }),
+            body: JSON.stringify({ orderId: order.id, status: newStatus }),
           })
-        )
+          return res.ok
+        })
       )
-      toast.success(`${orderIds.length} order(s) updated to ${newStatus}`)
+      const succeeded = results.filter(Boolean).length
+      const skipped = selectedOrdersList.length - eligibleOrders.length
+      if (succeeded > 0) {
+        toast.success(
+          skipped > 0
+            ? `${succeeded} order(s) updated to ${newStatus} (${skipped} skipped)`
+            : `${succeeded} order(s) updated to ${newStatus}`
+        )
+      } else {
+        toast.error('Failed to update selected orders')
+      }
       setSelectedIds(new Set())
       await onRefresh()
     } catch {
@@ -609,48 +644,57 @@ export function GmailOrdersInbox({ orders, user, loading = false, onRefresh }: G
                 </div>
 
                 {/* Bulk Actions when items are selected */}
-                {selectedIds.size > 0 && isStaff && (
-                  <div className="flex items-center gap-1.5 flex-wrap pl-2 border-l border-slate-300 animate-fadeIn">
-                    <Button
-                      size="sm"
-                      onClick={() => handleBulkStatusUpdate('CONFIRMED')}
-                      disabled={isBulkOperating}
-                      className="h-7 text-xs px-2.5 bg-sky-600 hover:bg-sky-700 text-white gap-1"
-                    >
-                      {isBulkOperating ? <Loader2 className="w-3 h-3 animate-spin" /> : <CheckCircle2 className="w-3 h-3" />}
-                      <span>Confirm</span>
-                    </Button>
+                {selectedIds.size > 0 && isStaff && (() => {
+                  const selectedOrdersList = orders.filter((o) => selectedIds.has(o.id))
+                  const canBulkConfirm = selectedOrdersList.some((o) => o.status === 'PENDING')
+                  const canBulkShip = selectedOrdersList.some((o) => o.status === 'CONFIRMED')
+                  const canBulkDeliver = selectedOrdersList.some((o) => o.status === 'SHIPPED')
+                  return (
+                    <div className="flex items-center gap-1.5 flex-wrap pl-2 border-l border-slate-300 animate-fadeIn">
+                      <Button
+                        size="sm"
+                        onClick={() => handleBulkStatusUpdate('CONFIRMED')}
+                        disabled={isBulkOperating || !canBulkConfirm}
+                        title={canBulkConfirm ? 'Confirm selected pending orders' : 'Only pending orders can be confirmed'}
+                        className="h-7 text-xs px-2.5 bg-sky-600 hover:bg-sky-700 disabled:opacity-45 text-white gap-1"
+                      >
+                        {isBulkOperating ? <Loader2 className="w-3 h-3 animate-spin" /> : <CheckCircle2 className="w-3 h-3" />}
+                        <span>Confirm</span>
+                      </Button>
 
-                    <Button
-                      size="sm"
-                      onClick={() => handleBulkStatusUpdate('SHIPPED')}
-                      disabled={isBulkOperating}
-                      className="h-7 text-xs px-2.5 bg-blue-600 hover:bg-blue-700 text-white gap-1"
-                    >
-                      <Truck className="w-3 h-3" />
-                      <span>Ship</span>
-                    </Button>
+                      <Button
+                        size="sm"
+                        onClick={() => handleBulkStatusUpdate('SHIPPED')}
+                        disabled={isBulkOperating || !canBulkShip}
+                        title={canBulkShip ? 'Ship selected confirmed orders' : 'Order must be confirmed before shipping'}
+                        className="h-7 text-xs px-2.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-45 text-white gap-1"
+                      >
+                        <Truck className="w-3 h-3" />
+                        <span>Ship</span>
+                      </Button>
 
-                    <Button
-                      size="sm"
-                      onClick={() => handleBulkStatusUpdate('DELIVERED')}
-                      disabled={isBulkOperating}
-                      className="h-7 text-xs px-2.5 bg-emerald-600 hover:bg-emerald-700 text-white gap-1"
-                    >
-                      <PackageCheck className="w-3 h-3" />
-                      <span>Deliver</span>
-                    </Button>
+                      <Button
+                        size="sm"
+                        onClick={() => handleBulkStatusUpdate('DELIVERED')}
+                        disabled={isBulkOperating || !canBulkDeliver}
+                        title={canBulkDeliver ? 'Deliver selected shipped orders' : 'Only shipped orders can be marked as delivered'}
+                        className="h-7 text-xs px-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 text-white gap-1"
+                      >
+                        <PackageCheck className="w-3 h-3" />
+                        <span>Deliver</span>
+                      </Button>
 
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => setSelectedIds(new Set())}
-                      className="h-7 text-xs px-2 text-slate-500 hover:text-slate-700"
-                    >
-                      Deselect
-                    </Button>
-                  </div>
-                )}
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setSelectedIds(new Set())}
+                        className="h-7 text-xs px-2 text-slate-500 hover:text-slate-700"
+                      >
+                        Deselect
+                      </Button>
+                    </div>
+                  )
+                })()}
               </div>
 
               {/* Status Tabs (Gmail-style pills) */}
@@ -728,11 +772,24 @@ export function GmailOrdersInbox({ orders, user, loading = false, onRefresh }: G
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="PENDING">Pending</SelectItem>
-                      <SelectItem value="CONFIRMED">Confirmed</SelectItem>
-                      <SelectItem value="SHIPPED">Shipped</SelectItem>
-                      <SelectItem value="DELIVERED">Delivered</SelectItem>
-                      <SelectItem value="CANCELLED">Cancelled</SelectItem>
+                      <SelectItem value="PENDING" disabled={activeOrder.status !== 'PENDING'}>
+                        Pending
+                      </SelectItem>
+                      <SelectItem value="CONFIRMED" disabled={activeOrder.status !== 'PENDING'}>
+                        Confirmed
+                      </SelectItem>
+                      <SelectItem value="SHIPPED" disabled={activeOrder.status !== 'CONFIRMED'}>
+                        Shipped
+                      </SelectItem>
+                      <SelectItem value="DELIVERED" disabled={activeOrder.status !== 'SHIPPED'}>
+                        Delivered
+                      </SelectItem>
+                      <SelectItem
+                        value="CANCELLED"
+                        disabled={activeOrder.status === 'DELIVERED' || activeOrder.status === 'CANCELLED'}
+                      >
+                        Cancelled
+                      </SelectItem>
                     </SelectContent>
                   </Select>
                 </div>

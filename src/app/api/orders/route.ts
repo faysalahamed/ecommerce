@@ -465,6 +465,49 @@ export async function PUT(req: NextRequest) {
     } else {
       // Staff (ADMIN, ORDER_MANAGER) rules:
       if (status) {
+        const allowedTransitions: Record<string, string[]> = {
+          PENDING: ['CONFIRMED', 'CANCELLED'],
+          CONFIRMED: ['SHIPPED', 'CANCELLED'],
+          SHIPPED: ['DELIVERED', 'CANCELLED'],
+          DELIVERED: [],
+          CANCELLED: [],
+        }
+
+        if (status === existingOrder.status) {
+          if (status === 'CONFIRMED') {
+            return errorResponse('Order is already confirmed and cannot be reconfirmed.', 400)
+          }
+          return errorResponse(`Order is already ${existingOrder.status}.`, 400)
+        }
+
+        const allowedNext = allowedTransitions[existingOrder.status] ?? []
+        if (!allowedNext.includes(status)) {
+          if (status === 'CONFIRMED') {
+            return errorResponse(
+              `Only pending orders can be confirmed (current status: ${existingOrder.status}).`,
+              400
+            )
+          }
+          if (status === 'SHIPPED') {
+            return errorResponse(
+              existingOrder.status === 'PENDING'
+                ? 'Order must be confirmed before it can be shipped.'
+                : `Only confirmed orders can be shipped (current status: ${existingOrder.status}).`,
+              400
+            )
+          }
+          if (status === 'DELIVERED') {
+            return errorResponse(
+              `Only shipped orders can be marked as delivered (current status: ${existingOrder.status}).`,
+              400
+            )
+          }
+          return errorResponse(
+            `Invalid order status transition from ${existingOrder.status} to ${status}.`,
+            400
+          )
+        }
+
         data.status = status
         // If staff cancels order and it wasn't cancelled before, restore stock
         if (status === 'CANCELLED' && existingOrder.status !== 'CANCELLED') {

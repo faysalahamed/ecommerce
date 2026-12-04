@@ -209,22 +209,71 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePermissionsMap = {
   ],
 }
 
+export function parsePermissionList(raw: unknown): string[] {
+  if (Array.isArray(raw)) return raw.filter((v): v is string => typeof v === 'string')
+  if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw)
+      if (Array.isArray(parsed)) return parsed.filter((v): v is string => typeof v === 'string')
+    } catch {
+      return []
+    }
+  }
+  return []
+}
+
+export function resolveEffectivePermissions(opts: {
+  role: string
+  roleMenus: string[]
+  roleRights: string[]
+  customMenus?: string[]
+  customRights?: string[]
+  deniedRights?: string[]
+}): { menus: string[]; rights: string[] } {
+  const deniedSet = new Set(opts.deniedRights || [])
+  const menuSet = new Set<string>([...(opts.roleMenus || []), ...(opts.customMenus || [])])
+  const rightSet = new Set<string>([...(opts.roleRights || []), ...(opts.customRights || [])])
+
+  for (const d of deniedSet) {
+    rightSet.delete(d)
+  }
+
+  return {
+    menus: Array.from(menuSet),
+    rights: Array.from(rightSet),
+  }
+}
+
+export function hasRight(
+  effectiveRights: string[] | undefined | null,
+  rightKey: string,
+  role?: string | null
+): boolean {
+  if (Array.isArray(effectiveRights)) {
+    return effectiveRights.includes(rightKey)
+  }
+  if (role === 'ADMIN') return true
+  return false
+}
+
 /**
- * Checks whether a given role is allowed to see or access a specific menu.
- * ADMIN always has full access to everything.
+ * Checks whether a given role (or user's resolved effectiveMenus) is allowed to see or access a specific menu.
+ * ADMIN always has full access unless overridden; dynamic roles & direct user menus are supported.
  */
 export function isMenuAllowedForRole(
   role: string | undefined | null,
   menuId: string,
-  customMap?: Partial<RolePermissionsMap> | null
+  customMap?: Record<string, string[]> | Partial<RolePermissionsMap> | null,
+  userEffectiveMenus?: string[] | null
 ): boolean {
+  if (Array.isArray(userEffectiveMenus) && userEffectiveMenus.length > 0) {
+    return userEffectiveMenus.includes(menuId)
+  }
   if (!role) return false
   if (role === 'ADMIN') return true
 
-  // 'role-permissions' is strictly ADMIN only
-  if (menuId === 'role-permissions') return false
-
-  const permissions = customMap?.[role as UserRole] || DEFAULT_ROLE_PERMISSIONS[role as UserRole]
+  const customRecord = customMap as Record<string, string[]> | null | undefined
+  const permissions = customRecord?.[role] || DEFAULT_ROLE_PERMISSIONS[role as UserRole]
   if (!permissions) return false
 
   return permissions.includes(menuId)

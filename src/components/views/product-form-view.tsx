@@ -49,10 +49,12 @@ import {
   Search,
   Award,
   ChevronDown,
+  Lock,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { RichDescriptionEditor } from '@/components/ecommerce/rich-description-editor'
 import { MediaPickerModal } from '@/components/dashboard/media-manager-panel'
+import { hasRight } from '@/lib/permissions'
 
 /**
  * Senior UX/UI Component: Interactive "i" (info) button attached beside labels.
@@ -147,6 +149,16 @@ export function ProductFormView({
   // Loading existing product state
   const [fetchingProduct, setFetchingProduct] = useState(false)
   const [product, setProduct] = useState<any>(initialProduct || null)
+
+  // Dynamic RBAC & Field-Level Permissions
+  const isEditingMode = Boolean(product?.id || productId)
+  const isReadOnly = isEditingMode
+    ? !hasRight(user?.effectiveRights, 'product.update', user?.role)
+    : !hasRight(user?.effectiveRights, 'product.create', user?.role)
+  const canEditPrice = !isReadOnly && hasRight(user?.effectiveRights, 'product.field.price', user?.role)
+  const canEditPurchasePrice = !isReadOnly && hasRight(user?.effectiveRights, 'product.field.purchasePrice', user?.role)
+  const canEditStock = !isReadOnly && hasRight(user?.effectiveRights, 'product.field.stock', user?.role)
+  const canEditStatus = !isReadOnly && hasRight(user?.effectiveRights, 'product.field.status', user?.role)
 
   // Section 1: Basic Information
   const [name, setName] = useState('')
@@ -566,6 +578,11 @@ export function ProductFormView({
   const handleSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault()
 
+    if (isReadOnly) {
+      toast.error('Read-only access: You have view permission only and cannot update this product.')
+      return
+    }
+
     // Validation
     if (!name.trim()) {
       toast.error('Product Title is required')
@@ -739,27 +756,33 @@ export function ProductFormView({
               onClick={handleBack}
               className="text-xs h-9 px-3.5 text-slate-600 border-[#E2E8F0] hover:bg-slate-50"
             >
-              Discard
+              {isReadOnly ? 'Back' : 'Discard'}
             </Button>
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => handleSubmit()}
-              disabled={saving}
-              className="text-xs h-9 px-4.5 bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold shadow-xs transition"
-            >
-              {saving ? (
-                <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
-                  Saving...
-                </>
-              ) : (
-                <>
-                  <Check className="h-3.5 w-3.5 mr-1.5" />
-                  {product?.id ? 'Update Product' : 'Publish Product'}
-                </>
-              )}
-            </Button>
+            {isReadOnly ? (
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200 px-3 py-1.5 rounded-xl">
+                <Lock className="h-3.5 w-3.5 text-amber-600" /> View-Only Access
+              </span>
+            ) : (
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => handleSubmit()}
+                disabled={saving}
+                className="text-xs h-9 px-4.5 bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold shadow-xs transition"
+              >
+                {saving ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
+                    Saving...
+                  </>
+                ) : (
+                  <>
+                    <Check className="h-3.5 w-3.5 mr-1.5" />
+                    {product?.id ? 'Update Product' : 'Publish Product'}
+                  </>
+                )}
+              </Button>
+            )}
           </div>
         </div>
       </div>
@@ -792,8 +815,18 @@ export function ProductFormView({
       {/* ========================================================================= */}
       {/* 3. MAIN FORM LAYOUT WITH FLOATING LEFT NAVIGATION (Desktop)               */}
       {/* ========================================================================= */}
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 sm:py-8">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-5">
+        {isReadOnly && (
+          <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 flex items-center gap-3 text-xs shadow-2xs">
+            <Lock className="h-4 w-4 text-amber-600 shrink-0" />
+            <div>
+              <strong>View-Only Permission Active:</strong> You can inspect all permitted product information, but your account does not have the{' '}
+              <code className="bg-amber-100 px-1.5 py-0.5 rounded font-mono">product.update</code> right to modify or save changes.
+            </div>
+          </div>
+        )}
         <form onSubmit={handleSubmit} className="flex flex-col lg:flex-row gap-6 items-start">
+          <fieldset disabled={isReadOnly} className="contents">
           
           {/* ======================================================================= */}
           {/* FLOATING LEFT SIDEBAR NAVIGATION (Desktop)                              */}
@@ -1639,9 +1672,16 @@ export function ProductFormView({
 
               {/* Regular Price */}
               <div className="space-y-1.5">
-                <div className="flex items-center">
-                  <Label className="text-xs font-bold text-[#1E293B]">Sales Price (৳) *</Label>
-                  <FieldInfo text="The actual final selling price charged to buyers on the website." />
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center">
+                    <Label className="text-xs font-bold text-[#1E293B]">Sales Price (৳) *</Label>
+                    <FieldInfo text="The actual final selling price charged to buyers on the website." />
+                  </div>
+                  {!canEditPrice && !isReadOnly && (
+                    <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full flex items-center gap-1">
+                      <Lock className="h-2.5 w-2.5" /> Locked
+                    </span>
+                  )}
                 </div>
                 <div className="relative">
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-xs">
@@ -1652,14 +1692,16 @@ export function ProductFormView({
                     step="0.01"
                     value={price}
                     onChange={(e) => setPrice(e.target.value)}
+                    disabled={!canEditPrice}
                     placeholder="1250"
-                    className="pl-7 h-10 text-xs sm:text-sm bg-white border-[#E2E8F0] focus-visible:ring-[#0284C7] rounded-xl font-bold"
+                    className="pl-7 h-10 text-xs sm:text-sm bg-white border-[#E2E8F0] focus-visible:ring-[#0284C7] rounded-xl font-bold disabled:bg-slate-100 disabled:text-slate-500"
                     required
                   />
                 </div>
               </div>
 
-              {/* Purchase Value */}
+              {/* Purchase Value (Protected by product.field.purchasePrice right) */}
+              {hasRight(user?.effectiveRights, 'product.field.purchasePrice', user?.role) ? (
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center">
@@ -1677,14 +1719,21 @@ export function ProductFormView({
                     step="0.01"
                     value={purchasePrice}
                     onChange={(e) => setPurchasePrice(e.target.value)}
+                    disabled={!canEditPurchasePrice}
                     placeholder="850"
-                    className="pl-7 h-10 text-xs sm:text-sm bg-white border-[#E2E8F0] rounded-xl text-slate-700"
+                    className="pl-7 h-10 text-xs sm:text-sm bg-white border-[#E2E8F0] rounded-xl text-slate-700 disabled:bg-slate-100"
                   />
                 </div>
               </div>
+              ) : (
+                <div className="p-3 rounded-xl bg-slate-50 border border-dashed border-slate-200 text-[11px] text-slate-500 flex items-center gap-2">
+                  <Lock className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                  <span>Purchase Value &amp; Gross Profit fields are restricted (requires <code className="font-mono">product.field.purchasePrice</code> right).</span>
+                </div>
+              )}
 
               {/* Real-time Gross Profit & Margin Card */}
-              {profitStats && (
+              {profitStats && hasRight(user?.effectiveRights, 'product.field.purchasePrice', user?.role) && (
                 <div
                   className={`p-3.5 rounded-xl border transition-all ${
                     profitStats.isLoss
@@ -1760,6 +1809,7 @@ export function ProductFormView({
               )}
 
               {/* Product Level Parameter: Allow Sale Below Purchase Value */}
+              {hasRight(user?.effectiveRights, 'product.field.purchasePrice', user?.role) && (
               <div className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2">
                 <div className="flex items-center justify-between">
                   <div className="space-y-0.5 pr-2">
@@ -1771,7 +1821,7 @@ export function ProductFormView({
                       Permit selling this product at a clearance or liquidation discount where Sales Price is lower than Purchase Cost.
                     </p>
                   </div>
-                  <Switch checked={allowLossSale} onCheckedChange={setAllowLossSale} />
+                  <Switch checked={allowLossSale} onCheckedChange={setAllowLossSale} disabled={!canEditPurchasePrice} />
                 </div>
                 {allowLossSale && (
                   <div className="text-[11px] font-semibold text-amber-800 bg-amber-50 px-2 py-1 rounded border border-amber-200 flex items-center gap-1">
@@ -1779,6 +1829,7 @@ export function ProductFormView({
                   </div>
                 )}
               </div>
+              )}
 
               {/* Compare Price */}
               <div className="space-y-1.5">
@@ -1795,24 +1846,33 @@ export function ProductFormView({
                     step="0.01"
                     value={comparePrice}
                     onChange={(e) => setComparePrice(e.target.value)}
+                    disabled={!canEditPrice}
                     placeholder="1750"
-                    className="pl-7 h-10 text-xs sm:text-sm bg-white border-[#E2E8F0] rounded-xl text-slate-600"
+                    className="pl-7 h-10 text-xs sm:text-sm bg-white border-[#E2E8F0] rounded-xl text-slate-600 disabled:bg-slate-100"
                   />
                 </div>
               </div>
 
               {/* Stock Quantity */}
               <div className="space-y-1.5">
-                <div className="flex items-center">
-                  <Label className="text-xs font-bold text-[#1E293B]">Available Stock Units *</Label>
-                  <FieldInfo text="Total inventory quantity available for purchase in your warehouse." />
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center">
+                    <Label className="text-xs font-bold text-[#1E293B]">Available Stock Units *</Label>
+                    <FieldInfo text="Total inventory quantity available for purchase in your warehouse." />
+                  </div>
+                  {!canEditStock && !isReadOnly && (
+                    <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full flex items-center gap-1">
+                      <Lock className="h-2.5 w-2.5" /> Locked
+                    </span>
+                  )}
                 </div>
                 <Input
                   type="number"
                   value={stock}
                   onChange={(e) => setStock(e.target.value)}
+                  disabled={!canEditStock}
                   placeholder="50"
-                  className="h-10 text-xs sm:text-sm bg-white border-[#E2E8F0] rounded-xl"
+                  className="h-10 text-xs sm:text-sm bg-white border-[#E2E8F0] rounded-xl disabled:bg-slate-100"
                   required
                 />
               </div>
@@ -1824,20 +1884,23 @@ export function ProductFormView({
                     <Label className="text-xs font-bold text-[#1E293B]">SKU Code</Label>
                     <FieldInfo text="Stock Keeping Unit used for warehouse scanning, order fulfillment, and barcodes." />
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setSku(`SKU-${Math.floor(100000 + Math.random() * 900000)}`)}
-                    className="text-[11px] font-bold text-[#0284C7] hover:underline flex items-center gap-0.5"
-                  >
-                    <RefreshCw className="h-2.5 w-2.5" /> Auto
-                  </button>
+                  {canEditStock && (
+                    <button
+                      type="button"
+                      onClick={() => setSku(`SKU-${Math.floor(100000 + Math.random() * 900000)}`)}
+                      className="text-[11px] font-bold text-[#0284C7] hover:underline flex items-center gap-0.5"
+                    >
+                      <RefreshCw className="h-2.5 w-2.5" /> Auto
+                    </button>
+                  )}
                 </div>
                 <Input
                   type="text"
                   value={sku}
                   onChange={(e) => setSku(e.target.value)}
+                  disabled={!canEditStock}
                   placeholder="SKU-123456"
-                  className="h-10 text-xs sm:text-sm font-mono bg-white border-[#E2E8F0] rounded-xl"
+                  className="h-10 text-xs sm:text-sm font-mono bg-white border-[#E2E8F0] rounded-xl disabled:bg-slate-100"
                 />
               </div>
 
@@ -1849,6 +1912,7 @@ export function ProductFormView({
                 </div>
                 <Switch
                   checked={status === 'ACTIVE'}
+                  disabled={!canEditStatus}
                   onCheckedChange={(checked) => setStatus(checked ? 'ACTIVE' : 'INACTIVE')}
                 />
               </div>
@@ -2076,26 +2140,29 @@ export function ProductFormView({
             </div>
 
             {/* Bottom Actions Sticky for Mobile / Tablet */}
-            <div className="pt-2">
-              <Button
-                type="submit"
-                disabled={saving}
-                className="w-full h-11 bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold rounded-xl text-xs sm:text-sm shadow-md transition"
-              >
-                {saving ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> Saving Product...
-                  </>
-                ) : (
-                  <>
-                    <Check className="h-4 w-4 mr-1.5" />
-                    {product?.id ? 'Save Changes' : 'Publish Product to Store'}
-                  </>
-                )}
-              </Button>
-            </div>
+            {!isReadOnly && (
+              <div className="pt-2">
+                <Button
+                  type="submit"
+                  disabled={saving}
+                  className="w-full h-11 bg-[#0284C7] hover:bg-[#0369A1] text-white font-bold rounded-xl text-xs sm:text-sm shadow-md transition"
+                >
+                  {saving ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> Saving Product...
+                    </>
+                  ) : (
+                    <>
+                      <Check className="h-4 w-4 mr-1.5" />
+                      {product?.id ? 'Save Changes' : 'Publish Product to Store'}
+                    </>
+                  )}
+                </Button>
+              </div>
+            )}
           </div>
         </div>
+          </fieldset>
       </form>
     </div>
 

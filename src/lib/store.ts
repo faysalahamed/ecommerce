@@ -191,7 +191,9 @@ export interface UserFE {
   email?: string | null
   phone: string
   name: string
-  role: 'ADMIN' | 'ORDER_MANAGER' | 'RETAILER' | 'CUSTOMER'
+  role: 'ADMIN' | 'ORDER_MANAGER' | 'RETAILER' | 'CUSTOMER' | string
+  effectiveMenus?: string[]
+  effectiveRights?: string[]
   phoneVerified?: boolean
   address?: string | null
   storeName?: string | null

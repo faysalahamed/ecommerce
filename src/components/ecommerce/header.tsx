@@ -360,9 +360,6 @@ export function Header({ categories = [] }: { categories?: CategoryFE[] }) {
               >
                 <div className="relative w-9 h-9 rounded-full bg-slate-50 border border-slate-200 group-hover:border-sky-300 group-hover:bg-sky-50 flex items-center justify-center transition">
                   <Heart className="h-4 w-4 text-slate-700 group-hover:text-sky-600 transition" />
-                  <span className="absolute -top-1 -right-1 bg-rose-500 text-white text-[9px] font-bold rounded-full h-4 min-w-[16px] px-1 flex items-center justify-center shadow-xs">
-                    0
-                  </span>
                 </div>
                 <span className="text-[10px] font-semibold text-slate-600 mt-0.5 group-hover:text-sky-700">
                   Wishlist
