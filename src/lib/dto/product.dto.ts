@@ -34,6 +34,7 @@ export const BaseProductSchema = z.object({
   comparePrice: z.coerce.number().positive('Compare price must be positive').optional().nullable(),
   purchasePrice: z.coerce.number().positive('Purchase price must be positive').optional().nullable(),
   allowLossSale: z.boolean().default(false),
+  affiliateProfitPercent: z.coerce.number().min(0, 'Affiliate profit % cannot be negative').max(100, 'Affiliate profit % cannot exceed 100').optional().nullable(),
   options: z.union([z.string(), z.array(z.any())]).optional().nullable(),
   stock: z.coerce.number().int().min(0, 'Stock cannot be negative').default(0),
   categoryId: z.string().min(1, 'Category is required'),
@@ -132,6 +133,7 @@ export interface ProductDTO {
   comparePrice: number | null
   purchasePrice?: number | null
   allowLossSale?: boolean
+  affiliateProfitPercent?: number | null
   options?: any[] | null
   grossProfit?: number | null
   grossProfitMargin?: number | null
@@ -200,6 +202,10 @@ export function toProductDTO(raw: any): ProductDTO {
     comparePrice: raw.comparePrice !== null && raw.comparePrice !== undefined ? Number(raw.comparePrice) : null,
     purchasePrice: numericPurchasePrice,
     allowLossSale: Boolean(raw.allowLossSale),
+    affiliateProfitPercent:
+      raw.affiliateProfitPercent !== null && raw.affiliateProfitPercent !== undefined
+        ? Number(raw.affiliateProfitPercent)
+        : 0,
     options: parsedOptions,
     grossProfit,
     grossProfitMargin,
@@ -215,13 +221,13 @@ export function toProductDTO(raw: any): ProductDTO {
     model: raw.model || null,
     sku: raw.sku || null,
     highlights: raw.highlights || null,
-    whatsInTheBox: raw.whatsInTheBox || null,
+    whatsInTheBox: raw.whatsInTheBox ?? null,
     warrantyType: raw.warrantyType || null,
     warrantyPeriod: raw.warrantyPeriod || null,
     packageWeight: raw.packageWeight ? Number(raw.packageWeight) : null,
     packageDimensions: raw.packageDimensions || null,
     videoUrl: raw.videoUrl || null,
-    returnPolicy: raw.returnPolicy || null,
+    returnPolicy: raw.returnPolicy ?? null,
     categoryId: raw.categoryId,
     retailerId: raw.retailerId || raw.retailer?.id || undefined,
     category: raw.category

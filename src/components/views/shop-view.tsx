@@ -216,7 +216,7 @@ export function ShopView() {
     <div className="min-h-screen bg-slate-50/60 pb-16">
       {/* Breadcrumb Navigation */}
       <div className="bg-white border-b border-slate-200">
-        <div className="max-w-[1240px] mx-auto px-4 py-2.5 text-xs text-slate-500 flex items-center gap-1.5 flex-wrap">
+        <div className="max-w-[1300px] mx-auto px-3 sm:px-4 py-2.5 text-xs text-slate-500 flex items-center gap-1.5 flex-wrap">
           <button
             type="button"
             onClick={() => navigate({ name: 'home' })}
@@ -231,7 +231,7 @@ export function ShopView() {
         </div>
       </div>
 
-      <div className="max-w-[1240px] mx-auto px-4 pt-4 sm:pt-6 space-y-6">
+      <div className="max-w-[1300px] mx-auto px-3 sm:px-4 pt-4 sm:pt-6 space-y-6">
         {/* Store Header Banner */}
         <div
           style={shopBanner ? { backgroundImage: `linear-gradient(to right, rgba(7, 89, 133, 0.92), rgba(2, 132, 199, 0.85)), url(${shopBanner})`, backgroundSize: 'cover', backgroundPosition: 'center' } : {}}
@@ -611,7 +611,7 @@ export function ShopView() {
           </div>
 
           {loading ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-1.5">
               {Array.from({ length: 15 }).map((_, i) => (
                 <Skeleton key={i} className="h-64 rounded-xl" />
               ))}
@@ -641,7 +641,7 @@ export function ShopView() {
               )}
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-1.5">
               {displayProducts.map((p) => (
                 <ProductCard key={p.id} product={p} />
               ))}

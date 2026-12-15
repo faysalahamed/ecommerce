@@ -44,6 +44,14 @@ export function UserProfilePanel({ user, onUserUpdated }: UserProfilePanelProps)
   const [email, setEmail] = useState(user.email || '')
   const [phone, setPhone] = useState(user.phone || '')
   const [address, setAddress] = useState(user.address || '')
+  const [dateOfBirth, setDateOfBirth] = useState(
+    user.dateOfBirth ? String(user.dateOfBirth).slice(0, 10) : ''
+  )
+  const [maritalStatus, setMaritalStatus] = useState(user.maritalStatus || '')
+  const [marriageDay, setMarriageDay] = useState(
+    user.marriageDay ? String(user.marriageDay).slice(0, 10) : ''
+  )
+  const [occupation, setOccupation] = useState(user.occupation || '')
   const [storeName, setStoreName] = useState(user.storeName || '')
   const [shopSlug, setShopSlug] = useState(user.shopSlug || '')
   const [shopBanner, setShopBanner] = useState(user.shopBanner || '')
@@ -131,6 +139,10 @@ export function UserProfilePanel({ user, onUserUpdated }: UserProfilePanelProps)
           email: email.trim() || null,
           phone: phone.trim() || undefined,
           address: address.trim() || null,
+          dateOfBirth: dateOfBirth || null,
+          maritalStatus: maritalStatus || null,
+          marriageDay: marriageDay || null,
+          occupation: occupation.trim() || null,
           storeName: storeName.trim() || null,
           shopSlug: shopSlug.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '') || null,
           shopBanner: shopBanner.trim() || null,
@@ -365,6 +377,72 @@ export function UserProfilePanel({ user, onUserUpdated }: UserProfilePanelProps)
                 />
               </div>
               <p className="text-[11px] text-gray-400">Order receipts and account notifications will be sent here.</p>
+            </div>
+
+            {/* Date of Birth & Occupation */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-gray-700 flex items-center gap-1.5">
+                  Date of Birth
+                </Label>
+                <div className="relative">
+                  <Calendar className="absolute left-3 top-2.5 h-4 w-4 text-gray-400 pointer-events-none" />
+                  <Input
+                    type="date"
+                    value={dateOfBirth}
+                    onChange={(e) => setDateOfBirth(e.target.value)}
+                    className="pl-9 h-9 text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-gray-700 flex items-center gap-1.5">
+                  Occupation
+                </Label>
+                <Input
+                  value={occupation}
+                  onChange={(e) => setOccupation(e.target.value)}
+                  placeholder="e.g. Engineer, Business, Student"
+                  className="h-9 text-xs"
+                />
+              </div>
+            </div>
+
+            {/* Marital Status & Marriage Day */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-gray-700 flex items-center gap-1.5">
+                  Marital Status
+                </Label>
+                <select
+                  value={maritalStatus}
+                  onChange={(e) => setMaritalStatus(e.target.value)}
+                  className="w-full h-9 rounded-md border border-input bg-white px-3 text-xs"
+                >
+                  <option value="">Select status</option>
+                  <option value="SINGLE">Single</option>
+                  <option value="MARRIED">Married</option>
+                  <option value="DIVORCED">Divorced</option>
+                  <option value="WIDOWED">Widowed</option>
+                  <option value="OTHER">Other</option>
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-gray-700 flex items-center gap-1.5">
+                  Marriage Day
+                </Label>
+                <div className="relative">
+                  <Calendar className="absolute left-3 top-2.5 h-4 w-4 text-gray-400 pointer-events-none" />
+                  <Input
+                    type="date"
+                    value={marriageDay}
+                    onChange={(e) => setMarriageDay(e.target.value)}
+                    className="pl-9 h-9 text-xs"
+                  />
+                </div>
+              </div>
             </div>
 
             {/* Store Configuration (for Retailer/Admin) */}

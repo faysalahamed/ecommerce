@@ -8,6 +8,7 @@ export interface HeroSideBanner {
   linkValue: string
   gradient: string
   icon?: string
+  active?: boolean
 }
 
 export const DEFAULT_HERO_SIDE_BANNERS: HeroSideBanner[] = [

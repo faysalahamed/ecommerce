@@ -3,6 +3,7 @@ import { db } from '@/lib/db'
 import { verifyPassword, createToken, setSessionCookie } from '@/lib/auth'
 import { LoginSchema, toUserDTO } from '@/lib/dto'
 import { successResponse, errorResponse, validationErrorResponse } from '@/lib/api-response'
+import { getUserEffectivePermissions } from '@/lib/rbac'
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit'
 
 // Normalize phone numbers (remove +, spaces, dashes)
@@ -72,9 +73,15 @@ export async function POST(req: NextRequest) {
     })
     await setSessionCookie(token)
 
-    // 6. Return response using clean UserDTO (safe projection)
+    const effective = await getUserEffectivePermissions(user.id)
+
+    // 6. Return response using clean UserDTO (safe projection) + RBAC effective permissions
     return successResponse({
-      user: toUserDTO(user),
+      user: {
+        ...toUserDTO(user),
+        effectiveMenus: effective?.menus || [],
+        effectiveRights: effective?.rights || [],
+      },
     })
   } catch (e) {
     console.error('Login error:', e)

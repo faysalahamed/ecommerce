@@ -78,6 +78,19 @@ export function GmailOrdersInbox({ orders, user, loading = false, onRefresh }: G
 
   // Multi-select for bulk operations
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  const [warehouses, setWarehouses] = useState<Array<{ id: string; name: string; code: string; isActive?: boolean }>>([])
+
+  React.useEffect(() => {
+    if (!isStaff) return
+    fetch('/api/inventory')
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.ok && Array.isArray(d.warehouses)) {
+          setWarehouses(d.warehouses.filter((w: any) => w.isActive !== false))
+        }
+      })
+      .catch(() => {})
+  }, [isStaff])
 
   // Filter & Search states
   const [activeTab, setActiveTab] = useState<OrderStatus>('ALL')
@@ -251,7 +264,13 @@ export function GmailOrdersInbox({ orders, user, loading = false, onRefresh }: G
   // Single order status or refund update
   const handleSingleStatusUpdate = async (
     orderId: string,
-    updates: { status?: string; paymentStatus?: string; cancelReason?: string; refundStatus?: string }
+    updates: {
+      status?: string
+      paymentStatus?: string
+      cancelReason?: string
+      refundStatus?: string
+      dispatchWarehouseId?: string
+    }
   ) => {
     setUpdatingOrderId(orderId)
     try {
@@ -813,6 +832,30 @@ export function GmailOrdersInbox({ orders, user, loading = false, onRefresh }: G
                     </SelectContent>
                   </Select>
                 </div>
+
+                {warehouses.length > 0 && ['PENDING', 'CONFIRMED'].includes(activeOrder.status) && (
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs font-semibold text-slate-600">Send From:</span>
+                    <Select
+                      value={(activeOrder.items?.[0] as any)?.warehouseId || ''}
+                      disabled={updatingOrderId === activeOrder.id}
+                      onValueChange={(val) =>
+                        handleSingleStatusUpdate(activeOrder.id, { dispatchWarehouseId: val })
+                      }
+                    >
+                      <SelectTrigger className="w-40 h-8 text-xs bg-white">
+                        <SelectValue placeholder="Select Hub/WH" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {warehouses.map((w) => (
+                          <SelectItem key={w.id} value={w.id}>
+                            {w.name} ({w.code})
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
 
                 {updatingOrderId === activeOrder.id && (
                   <Loader2 className="w-4 h-4 animate-spin text-sky-600" />

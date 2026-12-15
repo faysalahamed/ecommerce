@@ -32,11 +32,19 @@ model User {
   deniedRights  String?    // JSON array of right keys explicitly denied for this user
   phoneVerified Boolean    @default(false)
   address       String?
+  dateOfBirth   DateTime?
+  maritalStatus String?
+  marriageDay   DateTime?
+  occupation    String?
   avatar        String?
   storeName     String? // for retailers
   shopSlug      String?    @unique
   shopBanner    String?
   shopBio       String?
+  storeOwnerId  String?
+  storeOwner    User?      @relation("StoreStaff", fields: [storeOwnerId], references: [id], onDelete: SetNull)
+  staffMembers  User[]     @relation("StoreStaff")
+  storeRole     String?    // OWNER | MANAGER | CASHIER
   affiliateCode String?    @unique
   referredById  String?
   referredBy    User?      @relation("AffiliateReferrals", fields: [referredById], references: [id])
@@ -54,6 +62,7 @@ model User {
   questions     ProductQuestion[]
   coupons       Coupon[]
   affiliateEarnings AffiliateEarning[]
+  productRequests   ProductRequest[]
 }
 
 // OTP codes for phone verification and password reset.
@@ -96,8 +105,9 @@ model Product {
   status       String     @default("ACTIVE") // ACTIVE | INACTIVE
   isFlashSale  Boolean    @default(false)
   isFeatured   Boolean    @default(false)
-  purchasePrice     Float?     // Wholesale / Purchase value for gross profit calculation
-  allowLossSale     Boolean    @default(false) // Parameter to permit selling price less than purchase price
+  purchasePrice          Float?     // Wholesale / Purchase value for gross profit calculation
+  allowLossSale          Boolean    @default(false) // Parameter to permit selling price less than purchase price
+  affiliateProfitPercent Float?     @default(0) // Percentage of profit (price - purchasePrice) shared with affiliate
   options           String?    // JSON array of product options (e.g. Color Family, Size)
   brand             String?
   model             String?
@@ -119,6 +129,8 @@ model Product {
   reviews           Review[]
   wishlist          Wishlist[]
   questions         ProductQuestion[]
+  inventories       ProductInventory[]
+  inventoryLogs     InventoryLog[]
   createdAt         DateTime    @default(now())
   updatedAt         DateTime    @updatedAt
 
@@ -237,6 +249,9 @@ model OrderItem {
   price                 Float    // snapshot (or bundle unit price)
   image                 String   // snapshot (or bundle banner)
   quantity              Int      @default(1)
+  warehouseId           String?
+  warehouse             Warehouse? @relation(fields: [warehouseId], references: [id], onDelete: SetNull)
+  warehouseName         String?
   // Flexible Bundle Package support
   isBundle              Boolean  @default(false)
   bundleConfigId        String?
@@ -422,4 +437,85 @@ model RbacRight {
   updatedAt   DateTime @updatedAt
 
   @@index([module])
+}
+
+model ProductRequest {
+  id            String    @id @default(cuid())
+  userId        String?
+  user          User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  customerName  String
+  customerPhone String
+  customerEmail String?
+  productName   String
+  brand         String?
+  category      String?
+  quantity      Int       @default(1)
+  budgetPrice   Float?
+  referenceUrl  String?
+  details       String
+  images        String    @default("[]") // JSON array of uploaded image URLs
+  status        String    @default("PENDING") // PENDING | CONFIRMED | SOURCING | FULFILLED | REJECTED
+  adminNote     String?
+  confirmedBy   String?
+  confirmedAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([userId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model Warehouse {
+  id          String             @id @default(cuid())
+  name        String
+  code        String             @unique
+  type        String             @default("WAREHOUSE") // WAREHOUSE | HUB | BRANCH
+  location    String?
+  address     String?
+  phone       String?
+  isDefault   Boolean            @default(false)
+  isActive    Boolean            @default(true)
+  inventories ProductInventory[]
+  logs        InventoryLog[]
+  orderItems  OrderItem[]
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  @@index([isActive])
+  @@index([type])
+}
+
+model ProductInventory {
+  id           String    @id @default(cuid())
+  productId    String
+  product      Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  warehouseId  String
+  warehouse    Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  quantity     Int       @default(0)
+  reorderLevel Int       @default(5)
+  updatedAt    DateTime  @updatedAt
+
+  @@unique([productId, warehouseId])
+  @@index([warehouseId])
+  @@index([productId])
+}
+
+model InventoryLog {
+  id                String    @id @default(cuid())
+  productId         String
+  product           Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  warehouseId       String
+  warehouse         Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  targetWarehouseId String?
+  type              String    // STOCK_IN | STOCK_OUT | TRANSFER | ADJUSTMENT | ORDER_DISPATCH | ORDER_RESTORE
+  quantityChange    Int
+  balanceAfter      Int
+  reference         String?
+  performedBy       String?
+  createdAt         DateTime  @default(now())
+
+  @@index([productId])
+  @@index([warehouseId])
+  @@index([createdAt])
 }

@@ -81,13 +81,25 @@ import {
   ShoppingBag,
   Heart,
   X,
+  PackageSearch,
+  Warehouse,
+  Receipt,
 } from 'lucide-react'
 import { UserProfilePanel } from '@/components/dashboard/user-profile-panel'
 import { GmailOrdersInbox } from '@/components/dashboard/gmail-orders-inbox'
+import { ProductRequestsPanel } from '@/components/dashboard/product-requests-panel'
+import { InventoryPanel } from '@/components/dashboard/inventory-panel'
 import { RolePermissionsPanel } from '@/components/dashboard/role-permissions-panel'
 import { CouponsPanel } from '@/components/dashboard/coupons-panel'
+import { HeroSideBannersPanel } from '@/components/dashboard/hero-side-banners-panel'
+import { AdminUsersPanel } from '@/components/dashboard/admin-users-panel'
+import { PosTerminalPanel } from '@/components/dashboard/pos-terminal-panel'
+import { StoreStaffPanel } from '@/components/dashboard/store-staff-panel'
+import { SellerOrderReport } from '@/components/dashboard/seller-order-report'
 import { AffiliatePanel } from '@/components/dashboard/affiliate-panel'
 import { BundlesPanel } from '@/components/dashboard/bundles-panel'
+import { CmsAboutContactPanel } from '@/components/dashboard/cms-about-contact-panel'
+import { WishlistView } from '@/components/views/wishlist-view'
 import { BrandsPanel } from '@/components/dashboard/brands-panel'
 import { MediaManagerPanel } from '@/components/dashboard/media-manager-panel'
 import {
@@ -121,10 +133,15 @@ export type AdminMenuKey =
   | 'overview'
   | 'profile'
   | 'products'
+  | 'inventory'
   | 'categories'
   | 'brands'
   | 'media'
   | 'orders'
+  | 'pos'
+  | 'store-staff'
+  | 'product-requests'
+  | 'wishlist'
   | 'coupons'
   | 'affiliate'
   | 'users'
@@ -133,6 +150,7 @@ export type AdminMenuKey =
   | 'delivery-setup'
   | 'flash-sale'
   | 'topbar-config'
+  | 'about-contact-cms'
   | 'bundles'
   | 'role-permissions'
 
@@ -275,6 +293,7 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
   const handleSelectMenu = (menu: AdminMenuKey) => {
     setActiveMenu(menu)
     setMobileMenuOpen(false)
+    navigate({ name: 'dashboard', tab: menu }, true)
   }
 
   const handleToggleSidebar = () => {
@@ -293,6 +312,7 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
   }, [view])
 
   // Stats
+  const [ordersViewMode, setOrdersViewMode] = useState<'inbox' | 'report'>('inbox')
   const [stats, setStats] = useState({
     totalProducts: 0,
     totalOrders: 0,
@@ -1176,7 +1196,7 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
       })
       if (search.trim()) params.set('search', search.trim())
       if (status && status !== 'ALL') params.set('status', status)
-      if (user?.role === 'RETAILER') params.set('retailerId', user.id)
+      if (user?.role === 'RETAILER') params.set('retailerId', user.storeOwnerId || user.id)
 
       const pRes = await fetch('/api/products?' + params.toString())
       const pData = await pRes.json()
@@ -1325,7 +1345,9 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
     }
     fetchAll()
     fetchConfig()
-    if (user.role === 'CUSTOMER' || user.role === 'ORDER_MANAGER') {
+    if (view.name === 'dashboard' && view.tab) {
+      setActiveMenu(view.tab as AdminMenuKey)
+    } else if (user.role === 'CUSTOMER' || user.role === 'ORDER_MANAGER') {
       setActiveMenu('orders')
     } else if (user.role === 'RETAILER') {
       setActiveMenu('products')
@@ -1472,6 +1494,16 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
               />
             )}
 
+            {isMenuAllowedForRole(user.role, 'inventory', rolePermissions, user?.effectiveMenus) && (
+              <SidebarNavItem
+                active={activeMenu === 'inventory'}
+                onClick={() => handleSelectMenu('inventory')}
+                icon={<Warehouse className={`h-4 w-4 ${activeMenu === 'inventory' ? 'text-white' : 'text-sky-600'}`} />}
+                label="Inventory & Hubs"
+                collapsed={isDesktopCollapsed}
+              />
+            )}
+
             {isMenuAllowedForRole(user.role, 'categories', rolePermissions, user?.effectiveMenus) && (
               <SidebarNavItem
                 active={activeMenu === 'categories'}
@@ -1510,6 +1542,46 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
                 icon={<ShoppingCart className="h-4 w-4" />}
                 label={user.role === 'CUSTOMER' ? 'My Orders' : 'Orders & Sales'}
                 badge={orders.length}
+                collapsed={isDesktopCollapsed}
+              />
+            )}
+
+            {isMenuAllowedForRole(user.role, 'pos', rolePermissions, user?.effectiveMenus) && (
+              <SidebarNavItem
+                active={activeMenu === 'pos'}
+                onClick={() => handleSelectMenu('pos')}
+                icon={<Receipt className={`h-4 w-4 ${activeMenu === 'pos' ? 'text-white' : 'text-emerald-600'}`} />}
+                label="POS Terminal"
+                collapsed={isDesktopCollapsed}
+              />
+            )}
+
+            {isMenuAllowedForRole(user.role, 'store-staff', rolePermissions, user?.effectiveMenus) && !user?.storeOwnerId && (
+              <SidebarNavItem
+                active={activeMenu === 'store-staff'}
+                onClick={() => handleSelectMenu('store-staff')}
+                icon={<Users className={`h-4 w-4 ${activeMenu === 'store-staff' ? 'text-white' : 'text-sky-600'}`} />}
+                label="Store Staff"
+                collapsed={isDesktopCollapsed}
+              />
+            )}
+
+            {isMenuAllowedForRole(user.role, 'product-requests', rolePermissions, user?.effectiveMenus) && (
+              <SidebarNavItem
+                active={activeMenu === 'product-requests'}
+                onClick={() => handleSelectMenu('product-requests')}
+                icon={<PackageSearch className={`h-4 w-4 ${activeMenu === 'product-requests' ? 'text-white' : 'text-sky-600'}`} />}
+                label={user.role === 'CUSTOMER' ? 'My Product Requests' : 'Product Requests'}
+                collapsed={isDesktopCollapsed}
+              />
+            )}
+
+            {isMenuAllowedForRole(user.role, 'wishlist', rolePermissions, user?.effectiveMenus) && (
+              <SidebarNavItem
+                active={activeMenu === 'wishlist'}
+                onClick={() => handleSelectMenu('wishlist')}
+                icon={<Heart className={`h-4 w-4 ${activeMenu === 'wishlist' ? 'text-white' : 'text-rose-500'}`} />}
+                label="My Wishlist"
                 collapsed={isDesktopCollapsed}
               />
             )}
@@ -1554,6 +1626,7 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
             isMenuAllowedForRole(user.role, 'delivery-setup', rolePermissions, user?.effectiveMenus) ||
             isMenuAllowedForRole(user.role, 'flash-sale', rolePermissions, user?.effectiveMenus) ||
             isMenuAllowedForRole(user.role, 'topbar-config', rolePermissions, user?.effectiveMenus) ||
+            isMenuAllowedForRole(user.role, 'about-contact-cms', rolePermissions, user?.effectiveMenus) ||
             isMenuAllowedForRole(user.role, 'bundles', rolePermissions, user?.effectiveMenus)) && (
             <div className="space-y-1 pt-3 border-t border-slate-100">
               {!isDesktopCollapsed && (
@@ -1614,6 +1687,16 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
                   icon={<Navigation className={`h-4 w-4 ${activeMenu === 'topbar-config' ? 'text-white' : 'text-sky-500'}`} />}
                   label="Top Bar & Header"
                   pulseDot={topbarEnabled}
+                  collapsed={isDesktopCollapsed}
+                />
+              )}
+
+              {isMenuAllowedForRole(user.role, 'about-contact-cms', rolePermissions, user?.effectiveMenus) && (
+                <SidebarNavItem
+                  active={activeMenu === 'about-contact-cms'}
+                  onClick={() => handleSelectMenu('about-contact-cms')}
+                  icon={<Building2 className={`h-4 w-4 ${activeMenu === 'about-contact-cms' ? 'text-white' : 'text-sky-600'}`} />}
+                  label="About & Contact CMS"
                   collapsed={isDesktopCollapsed}
                 />
               )}
@@ -2744,98 +2827,81 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
                   </h2>
                   <p className="text-xs text-gray-500">Track order processing, payments, and delivery fulfillment</p>
                 </div>
+                {user.role !== 'CUSTOMER' && (
+                  <div className="inline-flex rounded-lg border border-gray-200 bg-gray-100 p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setOrdersViewMode('inbox')}
+                      className={`px-3 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
+                        ordersViewMode === 'inbox'
+                          ? 'bg-white text-gray-900 shadow-2xs'
+                          : 'text-gray-600 hover:text-gray-900'
+                      }`}
+                    >
+                      Orders Inbox
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setOrdersViewMode('report')}
+                      className={`px-3 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
+                        ordersViewMode === 'report'
+                          ? 'bg-white text-sky-700 shadow-2xs'
+                          : 'text-gray-600 hover:text-gray-900'
+                      }`}
+                    >
+                      Order Report (Daily / Weekly / Monthly)
+                    </button>
+                  </div>
+                )}
               </div>
 
-              <GmailOrdersInbox
-                orders={orders}
-                user={user}
-                loading={loading}
-                onRefresh={fetchAll}
-              />
+              {user.role !== 'CUSTOMER' && ordersViewMode === 'report' ? (
+                <SellerOrderReport />
+              ) : (
+                <GmailOrdersInbox
+                  orders={orders}
+                  user={user}
+                  loading={loading}
+                  onRefresh={fetchAll}
+                />
+              )}
             </div>
+          )}
+
+          {activeMenu === 'pos' && isMenuAllowedForRole(user.role, 'pos', rolePermissions, user?.effectiveMenus) && (
+            <PosTerminalPanel />
+          )}
+
+          {activeMenu === 'store-staff' && isMenuAllowedForRole(user.role, 'store-staff', rolePermissions, user?.effectiveMenus) && (
+            <StoreStaffPanel />
+          )}
+
+          {/* ========================================================= */}
+          {/* PAGE: PRODUCT REQUESTS (CUSTOMER SOURCING & CONFIRMATION) */}
+          {/* ========================================================= */}
+          {activeMenu === 'product-requests' && isMenuAllowedForRole(user.role, 'product-requests', rolePermissions, user?.effectiveMenus) && (
+            <ProductRequestsPanel />
+          )}
+
+          {/* ========================================================= */}
+          {/* PAGE: MY WISHLIST                                         */}
+          {/* ========================================================= */}
+          {activeMenu === 'wishlist' && isMenuAllowedForRole(user.role, 'wishlist', rolePermissions, user?.effectiveMenus) && (
+            <WishlistView />
+          )}
+
+          {/* ========================================================= */}
+          {/* PAGE: MULTI-WAREHOUSE & HUB INVENTORY                     */}
+          {/* ========================================================= */}
+          {activeMenu === 'inventory' && isMenuAllowedForRole(user.role, 'inventory', rolePermissions, user?.effectiveMenus) && (
+            <InventoryPanel />
           )}
 
           {/* ========================================================= */}
           {/* PAGE 4: USERS MANAGEMENT (ADMIN)                          */}
           {/* ========================================================= */}
           {activeMenu === 'users' && user.role === 'ADMIN' && (
-            <Card className="p-5 bg-white border border-gray-200 shadow-xs space-y-4">
-              <div className="pb-3 border-b border-gray-100">
-                <h2 className="font-bold text-base text-gray-900">User Management ({users.length})</h2>
-                <p className="text-xs text-gray-500">Manage registered customers, sellers, and administrators</p>
-              </div>
-
-              <div className="overflow-x-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Name</TableHead>
-                      <TableHead>Phone</TableHead>
-                      <TableHead>Verified</TableHead>
-                      <TableHead>Email</TableHead>
-                      <TableHead>Role</TableHead>
-                      <TableHead>Registered</TableHead>
-                      <TableHead>Change Role</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {users.map((u) => (
-                      <TableRow key={u.id}>
-                        <TableCell className="font-semibold text-xs text-gray-900">{u.name}</TableCell>
-                        <TableCell className="text-xs font-mono">{u.phone || '—'}</TableCell>
-                        <TableCell>
-                          {u.phoneVerified ? (
-                            <Badge className="bg-green-100 text-green-800 text-[10px]">Verified</Badge>
-                          ) : (
-                            <Badge variant="secondary" className="text-[10px]">Unverified</Badge>
-                          )}
-                        </TableCell>
-                        <TableCell className="text-xs">{u.email || '—'}</TableCell>
-                        <TableCell>
-                          <Badge
-                            className={`text-[10px] ${
-                              u.role === 'ADMIN'
-                                ? 'bg-purple-100 text-purple-800'
-                                : u.role === 'RETAILER'
-                                ? 'bg-blue-100 text-blue-800'
-                                : 'bg-gray-100 text-gray-800'
-                            }`}
-                          >
-                            {u.role}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="text-xs text-gray-400">
-                          {new Date(u.createdAt).toLocaleDateString()}
-                        </TableCell>
-                        <TableCell>
-                          <Select
-                            defaultValue={u.role}
-                            onValueChange={async (v) => {
-                              await fetch('/api/admin/users', {
-                                method: 'PUT',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ userId: u.id, role: v }),
-                              })
-                              toast.success(`Role updated for ${u.name}`)
-                              fetchAll()
-                            }}
-                          >
-                            <SelectTrigger className="w-28 h-7 text-xs">
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="CUSTOMER">Customer</SelectItem>
-                              <SelectItem value="RETAILER">Retailer</SelectItem>
-                              <SelectItem value="ADMIN">Admin</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            </Card>
+            <AdminUsersPanel users={users} onRefresh={fetchAll} />
           )}
 
 
@@ -2844,6 +2910,7 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
           {/* PAGE 5: DEDICATED SLIDER SETUP PAGE (ADMIN)               */}
           {/* ========================================================= */}
           {activeMenu === 'sliders' && user.role === 'ADMIN' && (
+            <div className="space-y-6">
             <Card className="p-5 bg-white border border-gray-200 shadow-xs space-y-6">
               <div className="flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-gray-100">
                 <div>
@@ -3003,6 +3070,8 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
                 ))}
               </div>
             </Card>
+            <HeroSideBannersPanel />
+            </div>
           )}
 
 
@@ -4640,6 +4709,13 @@ export function DashboardView({ categories }: { categories: { id: string; name: 
           {/* ========================================================= */}
           {activeMenu === 'affiliate' && isMenuAllowedForRole(user.role, 'affiliate', rolePermissions, user?.effectiveMenus) && (
             <AffiliatePanel />
+          )}
+
+          {/* ========================================================= */}
+          {/* PAGE: ABOUT US & CONTACT US CMS                           */}
+          {/* ========================================================= */}
+          {activeMenu === 'about-contact-cms' && isMenuAllowedForRole(user.role, 'about-contact-cms', rolePermissions, user?.effectiveMenus) && (
+            <CmsAboutContactPanel />
           )}
 
           {/* ========================================================= */}

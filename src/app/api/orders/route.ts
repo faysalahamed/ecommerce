@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server'
 import { Prisma } from '@prisma/client'
 import { db } from '@/lib/db'
 import { getSession } from '@/lib/auth'
+import { getEffectiveRetailerId } from '@/lib/store-staff-server'
 import { CreateOrderSchema, UpdateOrderSchema, toOrderDTO } from '@/lib/dto'
 import {
   successResponse,
@@ -19,8 +20,9 @@ export async function GET() {
     if (session.role === 'CUSTOMER') {
       where.userId = session.userId
     } else if (session.role === 'RETAILER') {
-      // Orders containing products owned by this retailer
-      where.items = { some: { product: { retailerId: session.userId } } }
+      // Orders containing products owned by this retailer (or store owner)
+      const effectiveRetailerId = await getEffectiveRetailerId(session.userId)
+      where.items = { some: { product: { retailerId: effectiveRetailerId } } }
     }
     // ADMIN sees all orders
 
@@ -244,17 +246,70 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Calculate affiliate commission if an affiliate is attributed
+    // Calculate affiliate commission ONLY on profit (sellingPrice - purchasePrice)
+    // using each product's individual affiliateProfitPercent (differs product to product)
     if (affiliateIdForOrder && affiliateIdForOrder !== session.userId) {
-      const affiliateUser = await db.user.findUnique({
-        where: { id: affiliateIdForOrder },
-        select: { id: true, affiliateCommissionRate: true },
-      })
+      let totalProfitCommission = 0
+      let totalEligibleProfit = 0
 
-      if (affiliateUser) {
-        affiliateCommissionRate = couponAffiliateRate || affiliateUser.affiliateCommissionRate || 5.0
-        affiliateCommissionAmount = Math.round(((subtotal * affiliateCommissionRate) / 100) * 100) / 100
+      for (const orderItem of orderItems) {
+        const qty = Number(orderItem.quantity) || 1
+        if (orderItem.isBundle) {
+          // If bundle, check sub-items or bundle products if any
+          let subs: Array<{ productId?: string; quantity?: number }> = []
+          try {
+            subs =
+              typeof orderItem.bundleItems === 'string'
+                ? JSON.parse(orderItem.bundleItems)
+                : Array.isArray(orderItem.bundleItems)
+                  ? orderItem.bundleItems
+                  : []
+          } catch {
+            subs = []
+          }
+          if (subs.length > 0) {
+            const subIds = subs.map((s) => s.productId).filter((id): id is string => Boolean(id))
+            const subProds =
+              subIds.length > 0
+                ? await db.product.findMany({
+                    where: { id: { in: subIds } },
+                    select: { id: true, price: true, purchasePrice: true, affiliateProfitPercent: true },
+                  })
+                : []
+            for (const sub of subs) {
+              const sp = subProds.find((x) => x.id === sub.productId)
+              if (!sp || !sp.purchasePrice || !sp.affiliateProfitPercent || sp.affiliateProfitPercent <= 0) continue
+              const subQty = (Number(sub.quantity) || 1) * qty
+              const unitProfit = Math.max(0, Number(sp.price) - Number(sp.purchasePrice))
+              if (unitProfit > 0) {
+                totalEligibleProfit += unitProfit * subQty
+                totalProfitCommission += unitProfit * subQty * (Number(sp.affiliateProfitPercent) / 100)
+              }
+            }
+          }
+        } else if (orderItem.productId) {
+          const prod = products.find((p) => p.id === orderItem.productId)
+          if (
+            prod &&
+            prod.purchasePrice !== null &&
+            prod.purchasePrice !== undefined &&
+            prod.affiliateProfitPercent &&
+            prod.affiliateProfitPercent > 0
+          ) {
+            const unitProfit = Math.max(0, Number(orderItem.price) - Number(prod.purchasePrice))
+            if (unitProfit > 0) {
+              totalEligibleProfit += unitProfit * qty
+              totalProfitCommission += unitProfit * qty * (Number(prod.affiliateProfitPercent) / 100)
+            }
+          }
+        }
       }
+
+      affiliateCommissionAmount = Math.round(totalProfitCommission * 100) / 100
+      affiliateCommissionRate =
+        totalEligibleProfit > 0
+          ? Math.round(((affiliateCommissionAmount / totalEligibleProfit) * 100) * 100) / 100
+          : 0
     }
 
     // Calculate shipping based on delivery channel & location
@@ -309,7 +364,7 @@ export async function POST(req: NextRequest) {
       },
     })
 
-    // Record affiliate earnings & increment affiliate user balance
+    // Record affiliate earnings as PENDING (only DELIVERED orders become eligible; Admin settles monthly)
     if (affiliateIdForOrder && affiliateCommissionAmount > 0) {
       await db.affiliateEarning.create({
         data: {
@@ -320,44 +375,95 @@ export async function POST(req: NextRequest) {
           amount: affiliateCommissionAmount,
           rate: affiliateCommissionRate,
           type: validatedCouponCode ? 'PROMO_USAGE' : 'ORDER_COMMISSION',
-          status: 'APPROVED',
-          notes: `Commission for order #${orderNumber} (${affiliateCommissionRate}%)`,
+          status: 'PENDING',
+          notes: `Pending delivery for order #${orderNumber}`,
         },
-      })
-
-      await db.user.update({
-        where: { id: affiliateIdForOrder },
-        data: { affiliateBalance: { increment: affiliateCommissionAmount } },
       })
     }
 
-    // Decrement stock & increment soldCount; remove items from cart
+    // Decrement stock & increment soldCount (syncing with ProductInventory + InventoryLog); remove items from cart
+    const activeWarehouses = await db.warehouse.findMany({
+      where: { isActive: true },
+      orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
+    })
+    const preferredWarehouse =
+      activeWarehouses.find(
+        (w) =>
+          (deliveryHubName && w.name.toLowerCase().includes(deliveryHubName.toLowerCase())) ||
+          (deliveryLocation && w.location?.toLowerCase() === deliveryLocation.toLowerCase())
+      ) ||
+      activeWarehouses.find((w) => w.isDefault) ||
+      activeWarehouses[0]
+
     await Promise.all(
-      items.map(async (i) => {
-        if (i.isBundle) {
+      order.items.map(async (orderIt) => {
+        if (orderIt.isBundle) {
           let subs: any[] = []
           try {
-            subs = typeof i.bundleItems === 'string' ? JSON.parse(i.bundleItems) : i.bundleItems || []
+            subs = typeof orderIt.bundleItems === 'string' ? JSON.parse(orderIt.bundleItems) : orderIt.bundleItems || []
           } catch {
             subs = []
           }
           for (const sub of subs) {
             if (sub.productId) {
+              const decQty = (sub.quantity || 1) * (orderIt.quantity || 1)
               await db.product.update({
                 where: { id: sub.productId },
                 data: {
-                  stock: { decrement: (sub.quantity || 1) * (i.quantity || 1) },
-                  soldCount: { increment: (sub.quantity || 1) * (i.quantity || 1) },
+                  stock: { decrement: decQty },
+                  soldCount: { increment: decQty },
                 },
               }).catch(() => {})
             }
           }
-        } else if (i.productId) {
+        } else if (orderIt.productId) {
+          // Pick best warehouse inventory row
+          const invRows = await db.productInventory.findMany({
+            where: { productId: orderIt.productId },
+            include: { warehouse: true },
+            orderBy: { quantity: 'desc' },
+          })
+
+          let chosenInv =
+            (preferredWarehouse
+              ? invRows.find((r) => r.warehouseId === preferredWarehouse.id && r.quantity >= orderIt.quantity)
+              : undefined) ||
+            invRows.find((r) => r.warehouse.isActive && r.quantity >= orderIt.quantity) ||
+            invRows[0]
+
+          if (chosenInv) {
+            const newQty = Math.max(0, chosenInv.quantity - orderIt.quantity)
+            await db.productInventory.update({
+              where: { id: chosenInv.id },
+              data: { quantity: newQty },
+            }).catch(() => {})
+
+            await db.orderItem.update({
+              where: { id: orderIt.id },
+              data: {
+                warehouseId: chosenInv.warehouseId,
+                warehouseName: chosenInv.warehouse.name,
+              },
+            }).catch(() => {})
+
+            await db.inventoryLog.create({
+              data: {
+                productId: orderIt.productId,
+                warehouseId: chosenInv.warehouseId,
+                type: 'ORDER_DISPATCH',
+                quantityChange: -orderIt.quantity,
+                balanceAfter: newQty,
+                reference: `Order #${orderNumber}`,
+                performedBy: session.name,
+              },
+            }).catch(() => {})
+          }
+
           await db.product.update({
-            where: { id: i.productId },
+            where: { id: orderIt.productId },
             data: {
-              stock: { decrement: i.quantity },
-              soldCount: { increment: i.quantity },
+              stock: { decrement: orderIt.quantity },
+              soldCount: { increment: orderIt.quantity },
             },
           }).catch(() => {})
         }
@@ -509,26 +615,106 @@ export async function PUT(req: NextRequest) {
         }
 
         data.status = status
-        // If staff cancels order and it wasn't cancelled before, restore stock
+        // If staff cancels order and it wasn't cancelled before, restore stock (to warehouse + product)
         if (status === 'CANCELLED' && existingOrder.status !== 'CANCELLED') {
           await Promise.all(
             existingOrder.items
               .filter((it) => Boolean(it.productId))
-              .map((it) =>
-                db.product.update({
+              .map(async (it) => {
+                if (it.warehouseId) {
+                  const inv = await db.productInventory.findUnique({
+                    where: { productId_warehouseId: { productId: it.productId!, warehouseId: it.warehouseId } },
+                  })
+                  if (inv) {
+                    const restoredQty = inv.quantity + it.quantity
+                    await db.productInventory.update({
+                      where: { id: inv.id },
+                      data: { quantity: restoredQty },
+                    })
+                    await db.inventoryLog.create({
+                      data: {
+                        productId: it.productId!,
+                        warehouseId: it.warehouseId,
+                        type: 'ORDER_RESTORE',
+                        quantityChange: it.quantity,
+                        balanceAfter: restoredQty,
+                        reference: `Cancelled Order #${existingOrder.orderNumber}`,
+                        performedBy: session.name,
+                      },
+                    })
+                  }
+                }
+                return db.product.update({
                   where: { id: it.productId! },
                   data: {
                     stock: { increment: it.quantity },
                     soldCount: { decrement: it.quantity },
                   },
                 })
-              )
+              })
           )
         }
       }
       if (paymentStatus) data.paymentStatus = paymentStatus
       if (cancelReason !== undefined) data.cancelReason = cancelReason
       if (refundStatus !== undefined) data.refundStatus = refundStatus
+
+      // Re-assign dispatch Warehouse / Hub before shipping (if provided by staff)
+      const dispatchWarehouseId = typeof body.dispatchWarehouseId === 'string' ? body.dispatchWarehouseId : undefined
+      if (dispatchWarehouseId && ['PENDING', 'CONFIRMED'].includes(existingOrder.status)) {
+        const targetWh = await db.warehouse.findUnique({ where: { id: dispatchWarehouseId } })
+        if (targetWh) {
+          for (const it of existingOrder.items) {
+            if (!it.productId || it.warehouseId === targetWh.id) continue
+            // Restore to old warehouse if any
+            if (it.warehouseId) {
+              const oldInv = await db.productInventory.findUnique({
+                where: { productId_warehouseId: { productId: it.productId, warehouseId: it.warehouseId } },
+              })
+              if (oldInv) {
+                const bal = oldInv.quantity + it.quantity
+                await db.productInventory.update({ where: { id: oldInv.id }, data: { quantity: bal } })
+                await db.inventoryLog.create({
+                  data: {
+                    productId: it.productId,
+                    warehouseId: it.warehouseId,
+                    type: 'ORDER_RESTORE',
+                    quantityChange: it.quantity,
+                    balanceAfter: bal,
+                    reference: `Reassigned Order #${existingOrder.orderNumber}`,
+                    performedBy: session.name,
+                  },
+                })
+              }
+            }
+            // Deduct from new warehouse
+            const newInv = await db.productInventory.findUnique({
+              where: { productId_warehouseId: { productId: it.productId, warehouseId: targetWh.id } },
+            })
+            const newBal = Math.max(0, (newInv?.quantity || 0) - it.quantity)
+            await db.productInventory.upsert({
+              where: { productId_warehouseId: { productId: it.productId, warehouseId: targetWh.id } },
+              update: { quantity: newBal },
+              create: { productId: it.productId, warehouseId: targetWh.id, quantity: newBal, reorderLevel: 5 },
+            })
+            await db.inventoryLog.create({
+              data: {
+                productId: it.productId,
+                warehouseId: targetWh.id,
+                type: 'ORDER_DISPATCH',
+                quantityChange: -it.quantity,
+                balanceAfter: newBal,
+                reference: `Assigned Order #${existingOrder.orderNumber}`,
+                performedBy: session.name,
+              },
+            })
+            await db.orderItem.update({
+              where: { id: it.id },
+              data: { warehouseId: targetWh.id, warehouseName: targetWh.name },
+            })
+          }
+        }
+      }
 
       // Update shipping & total if provided
       if (newShipping !== undefined) {
@@ -555,6 +741,49 @@ export async function PUT(req: NextRequest) {
         user: { select: { name: true, email: true, phone: true, address: true } },
       },
     })
+
+    // Affiliate Commission Lifecycle Sync:
+    // 1. Only DELIVERED orders become ELIGIBLE for monthly settlement
+    if (updated.status === 'DELIVERED' && existingOrder.status !== 'DELIVERED') {
+      await db.affiliateEarning.updateMany({
+        where: { orderId: updated.id, status: 'PENDING' },
+        data: {
+          status: 'ELIGIBLE',
+          notes: `Delivered order #${updated.orderNumber} — eligible for monthly settlement`,
+        },
+      })
+    }
+
+    // 2. If order is CANCELLED or RETURNED/REFUNDED, reverse/clawback commission from agent
+    const isOrderCancelledOrReturned =
+      updated.status === 'CANCELLED' ||
+      updated.refundStatus === 'APPROVED' ||
+      updated.refundStatus === 'REFUNDED'
+
+    if (isOrderCancelledOrReturned) {
+      const activeEarnings = await db.affiliateEarning.findMany({
+        where: {
+          orderId: updated.id,
+          status: { in: ['PENDING', 'ELIGIBLE', 'APPROVED'] },
+        },
+      })
+
+      for (const earning of activeEarnings) {
+        if (earning.status === 'APPROVED' && earning.amount > 0) {
+          await db.user.update({
+            where: { id: earning.affiliateId },
+            data: { affiliateBalance: { decrement: earning.amount } },
+          })
+        }
+        await db.affiliateEarning.update({
+          where: { id: earning.id },
+          data: {
+            status: 'REVERSED',
+            notes: `Reversed due to order ${updated.status === 'CANCELLED' ? 'cancellation' : 'return/refund'} (#${updated.orderNumber})`,
+          },
+        })
+      }
+    }
 
     return successResponse({ order: toOrderDTO(updated) })
   } catch (e) {

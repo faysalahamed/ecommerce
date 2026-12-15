@@ -196,7 +196,13 @@ export interface UserFE {
   effectiveRights?: string[]
   phoneVerified?: boolean
   address?: string | null
+  dateOfBirth?: string | null
+  maritalStatus?: string | null
+  marriageDay?: string | null
+  occupation?: string | null
   storeName?: string | null
+  storeOwnerId?: string | null
+  storeRole?: string | null
   avatar?: string | null
   shopSlug?: string | null
   shopBanner?: string | null
@@ -286,7 +292,7 @@ export const useStore = create<StoreState>((set, get) => ({
       } catch (e) {
         // Safe fallback in restrictive iframes/sandboxes
       }
-      window.scrollTo({ top: 0, behavior: 'smooth' })
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior })
 
       // Auto-record page view analytics
       trackEvent({
@@ -308,13 +314,13 @@ export const useStore = create<StoreState>((set, get) => ({
         if (typeof window !== 'undefined') {
           const url = viewToUrl(prev)
           window.history.replaceState({ view: prev }, '', url)
-          window.scrollTo({ top: 0, behavior: 'smooth' })
+          window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior })
         }
       } else {
         set({ view: { name: 'home' }, history: [{ name: 'home' }] })
         if (typeof window !== 'undefined') {
           window.history.replaceState({ view: { name: 'home' } }, '', '/')
-          window.scrollTo({ top: 0, behavior: 'smooth' })
+          window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior })
         }
       }
     }

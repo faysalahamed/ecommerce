@@ -5,8 +5,9 @@ import { useStore } from '@/lib/store'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ProductCard, type ProductFE } from '@/components/ecommerce/product-card'
+import { RequestProductModal } from '@/components/ecommerce/request-product-modal'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Loader2, ArrowDown, CheckCircle2, Flame, TrendingUp, Zap } from 'lucide-react'
+import { Loader2, ArrowDown, CheckCircle2, Flame, TrendingUp, Zap, PackageSearch } from 'lucide-react'
 import { trackEvent } from '@/lib/visitor'
 
 const PAGE_SIZE = 24 // Scalable batch size for 100k+ products
@@ -22,6 +23,7 @@ export function ProductListView({ initialQuery }: { initialQuery?: string }) {
   const [total, setTotal] = useState(0)
   const [hasMore, setHasMore] = useState(false)
   const [sort, setSort] = useState('latest')
+  const [requestModalOpen, setRequestModalOpen] = useState(false)
 
   // Sentinel ref for infinite scroll intersection observer
   const sentinelRef = useRef<HTMLDivElement | null>(null)
@@ -149,7 +151,7 @@ export function ProductListView({ initialQuery }: { initialQuery?: string }) {
   const progressPercent = total > 0 ? Math.min(100, Math.round((products.length / total) * 100)) : 0
 
   return (
-    <div className="container mx-auto px-3 py-6 space-y-4">
+    <div className="max-w-[1300px] mx-auto px-3 sm:px-4 py-5 space-y-4">
       {/* Top Header / Breadcrumb / Sorter */}
       <div className="flex items-center justify-between flex-wrap gap-3 pb-2 border-b border-gray-100">
         <div className="flex items-center gap-1.5 flex-wrap">
@@ -228,30 +230,47 @@ export function ProductListView({ initialQuery }: { initialQuery?: string }) {
 
       {/* Initial Page Loading Skeletons */}
       {loading ? (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-1.5">
           {Array.from({ length: 12 }).map((_, i) => (
             <Skeleton key={i} className="h-72 rounded-lg" />
           ))}
         </div>
       ) : products.length === 0 ? (
-        <div className="text-center py-16 text-gray-500 space-y-3">
-          <p className="text-lg font-semibold text-gray-800">No products found</p>
-          <p className="text-xs text-gray-400 max-w-sm mx-auto">
-            Try adjusting your search keywords, clear filters, or browse other categories.
-          </p>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => navigate({ name: 'home' })}
-            className="text-xs border-sky-500 text-sky-600 hover:bg-sky-50"
-          >
-            Return to Homepage
-          </Button>
+        <div className="text-center py-14 px-4 text-gray-500 space-y-4 bg-white border border-slate-200/80 rounded-2xl shadow-xs max-w-xl mx-auto my-6">
+          <div className="w-12 h-12 rounded-2xl bg-sky-100 text-sky-600 flex items-center justify-center mx-auto">
+            <PackageSearch className="w-6 h-6" />
+          </div>
+          <div className="space-y-1">
+            <p className="text-lg font-bold text-gray-900">
+              {query ? `No products found for "${query}"` : 'No products found'}
+            </p>
+            <p className="text-xs text-gray-500 max-w-md mx-auto leading-relaxed">
+              Couldn&apos;t find what you&apos;re looking for? Request this product with a picture and details — our team will source it and confirm your purchase request!
+            </p>
+          </div>
+          <div className="flex items-center justify-center gap-2.5 flex-wrap pt-1">
+            <Button
+              size="sm"
+              onClick={() => setRequestModalOpen(true)}
+              className="text-xs bg-sky-600 hover:bg-sky-700 text-white gap-1.5 px-4"
+            >
+              <PackageSearch className="w-3.5 h-3.5" />
+              Request This Product
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => navigate({ name: 'home' })}
+              className="text-xs border-sky-500 text-sky-600 hover:bg-sky-50"
+            >
+              Return to Homepage
+            </Button>
+          </div>
         </div>
       ) : (
         <>
           {/* Products Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-1.5">
             {products.map((p) => (
               <ProductCard key={p.id} product={p} />
             ))}
@@ -259,7 +278,7 @@ export function ProductListView({ initialQuery }: { initialQuery?: string }) {
 
           {/* Skeletons when lazily loading more */}
           {loadingMore && (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 pt-2">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-1.5 pt-2">
               {Array.from({ length: 6 }).map((_, i) => (
                 <Skeleton key={`more-skeleton-${i}`} className="h-72 rounded-lg animate-pulse" />
               ))}
@@ -304,14 +323,30 @@ export function ProductListView({ initialQuery }: { initialQuery?: string }) {
                 )}
               </Button>
             ) : (
-              <div className="text-xs text-gray-400 flex items-center gap-1 pt-2">
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
-                <span>You have viewed all {total} products</span>
+              <div className="text-xs text-gray-400 flex flex-col items-center gap-2 pt-2">
+                <div className="flex items-center gap-1">
+                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
+                  <span>You have viewed all {total} products</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setRequestModalOpen(true)}
+                  className="text-sky-600 hover:text-sky-700 font-semibold inline-flex items-center gap-1 hover:underline cursor-pointer"
+                >
+                  <PackageSearch className="w-3.5 h-3.5" />
+                  Didn&apos;t find what you need? Request a product with photo &amp; details
+                </button>
               </div>
             )}
           </div>
         </>
       )}
+
+      <RequestProductModal
+        open={requestModalOpen}
+        onOpenChange={setRequestModalOpen}
+        initialProductName={query || ''}
+      />
     </div>
   )
 }

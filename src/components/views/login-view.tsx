@@ -66,11 +66,17 @@ export function LoginView({ initialMode = 'login', onSuccess, isModal = false }:
   const [regOtp, setRegOtp] = useState('')
   const [regCooldown, setRegCooldown] = useState(0)
 
-  // Initialize referral code from localStorage or URL if present
+  // Initialize referral code from URL or localStorage if present
   useEffect(() => {
     if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search)
+      const urlRef = params.get('ref') || params.get('affiliate') || ''
       const storedRef = localStorage.getItem('affiliate_ref') || ''
-      if (storedRef) setRegReferralCode(storedRef)
+      const effective = (urlRef || storedRef).trim().toUpperCase()
+      if (effective) {
+        setRegReferralCode(effective)
+        localStorage.setItem('affiliate_ref', effective)
+      }
     }
   }, [])
 

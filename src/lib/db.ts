@@ -17,7 +17,12 @@ function createPrismaClient() {
 
 const existingPrisma = globalForPrisma.prisma
 export const db =
-  existingPrisma && 'rbacRole' in existingPrisma ? existingPrisma : createPrismaClient()
+  existingPrisma &&
+  'rbacRole' in existingPrisma &&
+  'productRequest' in existingPrisma &&
+  'warehouse' in existingPrisma
+    ? existingPrisma
+    : createPrismaClient()
 
 if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = db
 

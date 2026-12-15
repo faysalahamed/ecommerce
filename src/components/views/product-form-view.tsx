@@ -225,6 +225,7 @@ export function ProductFormView({
   const [comparePrice, setComparePrice] = useState('')
   const [purchasePrice, setPurchasePrice] = useState('')
   const [allowLossSale, setAllowLossSale] = useState(false)
+  const [affiliateProfitPercent, setAffiliateProfitPercent] = useState('0')
   const [stock, setStock] = useState('50')
   const [sku, setSku] = useState('')
   const [isFlashSale, setIsFlashSale] = useState(false)
@@ -356,6 +357,11 @@ export function ProductFormView({
       setComparePrice(product.comparePrice ? String(product.comparePrice) : '')
       setPurchasePrice(product.purchasePrice ? String(product.purchasePrice) : '')
       setAllowLossSale(Boolean(product.allowLossSale))
+      setAffiliateProfitPercent(
+        product.affiliateProfitPercent !== undefined && product.affiliateProfitPercent !== null
+          ? String(product.affiliateProfitPercent)
+          : '0'
+      )
       if (product.options) {
         if (Array.isArray(product.options)) {
           setOptions(product.options)
@@ -374,11 +380,11 @@ export function ProductFormView({
       setDescription(product.description || '')
       setIsFlashSale(Boolean(product.isFlashSale))
       setIsFeatured(Boolean(product.isFeatured))
-      setWhatsInTheBox(product.whatsInTheBox || `1 x ${product.name || 'Product'}`)
-      setWarrantyType(product.warrantyType || 'Local Seller Warranty')
-      setWarrantyPeriod(product.warrantyPeriod || '1 Year')
-      setWarrantyPolicy(product.warrantyPolicy || 'Covers manufacturing defects only')
-      setReturnPolicy(product.returnPolicy || '14 days easy return')
+      setWhatsInTheBox(product.whatsInTheBox ?? '')
+      setWarrantyType(product.warrantyType ?? 'Local Seller Warranty')
+      setWarrantyPeriod(product.warrantyPeriod ?? '1 Year')
+      setWarrantyPolicy(product.warrantyPolicy ?? '')
+      setReturnPolicy(product.returnPolicy ?? '')
       setPackageWeight(product.packageWeight ? String(product.packageWeight) : '0.25')
       setVideoUrl(product.videoUrl || '')
 
@@ -637,18 +643,21 @@ export function ProductFormView({
         comparePrice: comparePrice ? parseFloat(comparePrice) : null,
         purchasePrice: parsedPurchasePrice,
         allowLossSale,
+        affiliateProfitPercent: affiliateProfitPercent
+          ? Math.min(100, Math.max(0, parseFloat(affiliateProfitPercent) || 0))
+          : 0,
         options: options.filter((o) => o.name.trim() && o.values.length > 0),
         stock: parseInt(stock, 10) || 0,
         status,
         description: description.trim(),
         highlights: JSON.stringify(highlights),
-        whatsInTheBox: whatsInTheBox.trim() || null,
+        whatsInTheBox: whatsInTheBox.trim(),
         packageWeight: parseFloat(packageWeight) || 0.25,
         packageDimensions,
         warrantyType: warrantyType || null,
         warrantyPeriod: warrantyPeriod || null,
-        warrantyPolicy: warrantyPolicy.trim() || null,
-        returnPolicy: returnPolicy.trim() || null,
+        warrantyPolicy: warrantyPolicy.trim(),
+        returnPolicy: returnPolicy.trim(),
         videoUrl: videoUrl.trim() || null,
         // Only allow isFlashSale to be true if there is an active discount offer (comparePrice > price)
         isFlashSale: Boolean(isFlashSale && comparePrice && parseFloat(comparePrice) > parsedPrice),
@@ -1805,6 +1814,41 @@ export function ProductFormView({
                       </span>
                     </div>
                   )}
+                </div>
+              )}
+
+              {/* Product-specific Affiliate Profit Share (%) */}
+              {hasRight(user?.effectiveRights, 'product.field.purchasePrice', user?.role) && (
+                <div className="p-3.5 rounded-xl border border-sky-200/80 bg-sky-50/40 space-y-2">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-1">
+                      <Label className="text-xs font-bold text-[#1E293B]">
+                        Affiliate Profit Share (%)
+                      </Label>
+                      <FieldInfo text="Percentage of net profit (Selling Price - Purchase Value) shared with the affiliate member for this product. Set 0 for no commission." />
+                    </div>
+                    {profitStats && profitStats.grossProfit > 0 && (parseFloat(affiliateProfitPercent) || 0) > 0 && (
+                      <span className="text-[11px] font-bold text-sky-700 bg-white px-2 py-0.5 rounded-full border border-sky-200">
+                        ৳{((profitStats.grossProfit * Math.min(100, Math.max(0, parseFloat(affiliateProfitPercent) || 0))) / 100).toFixed(2)} / unit
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.5"
+                      value={affiliateProfitPercent}
+                      onChange={(e) => setAffiliateProfitPercent(e.target.value)}
+                      disabled={!canEditPurchasePrice}
+                      placeholder="e.g. 20"
+                      className="h-9 text-xs bg-white w-36 font-bold"
+                    />
+                    <span className="text-[11px] text-slate-500">
+                      % of profit ({profitStats && profitStats.grossProfit > 0 ? `৳${profitStats.grossProfit.toFixed(2)}` : '৳0.00'})
+                    </span>
+                  </div>
                 </div>
               )}
 

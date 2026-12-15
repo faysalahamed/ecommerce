@@ -36,6 +36,7 @@ import {
   DialogFooter,
   DialogDescription,
 } from '@/components/ui/dialog'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import {
   Table,
   TableBody,
@@ -105,6 +106,8 @@ export function CouponsPanel() {
   const [modalOpen, setModalOpen] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [editingCoupon, setEditingCoupon] = useState<CouponData | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; code: string } | null>(null)
+  const [deleting, setDeleting] = useState(false)
 
   // Form state
   const [code, setCode] = useState('')
@@ -281,18 +284,23 @@ export function CouponsPanel() {
     }
   }
 
-  const handleDelete = async (id: string, couponCode: string) => {
-    if (!confirm(`Are you sure you want to permanently delete coupon '${couponCode}'?`)) {
-      return
-    }
+  const handleDelete = (id: string, couponCode: string) => {
+    setDeleteTarget({ id, code: couponCode })
+  }
 
+  const confirmDelete = async () => {
+    if (!deleteTarget) return
+    setDeleting(true)
     try {
-      const res = await fetch(`/api/coupons?id=${id}`, { method: 'DELETE' })
+      const res = await fetch(`/api/coupons?id=${deleteTarget.id}`, { method: 'DELETE' })
       if (!res.ok) throw new Error('Failed to delete')
-      setCoupons((prev) => prev.filter((c) => c.id !== id))
-      toast.success(`Coupon '${couponCode}' deleted`)
+      setCoupons((prev) => prev.filter((c) => c.id !== deleteTarget.id))
+      toast.success(`Coupon '${deleteTarget.code}' deleted`)
+      setDeleteTarget(null)
     } catch {
       toast.error('Failed to delete coupon')
+    } finally {
+      setDeleting(false)
     }
   }
 
@@ -904,6 +912,28 @@ export function CouponsPanel() {
           </form>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null)
+        }}
+        title="Delete Promo Code"
+        description={
+          <>
+            Are you sure you want to permanently delete coupon{' '}
+            <span className="font-mono font-bold text-gray-900">
+              {deleteTarget?.code}
+            </span>
+            ? This action cannot be undone.
+          </>
+        }
+        confirmLabel="Delete Coupon"
+        cancelLabel="Keep It"
+        variant="danger"
+        loading={deleting}
+        onConfirm={confirmDelete}
+      />
     </div>
   )
 }

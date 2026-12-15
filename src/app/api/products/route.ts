@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client'
 import { db } from '@/lib/db'
 import { getSession } from '@/lib/auth'
 import { checkServerRight } from '@/lib/rbac'
+import { getEffectiveRetailerId } from '@/lib/store-staff-server'
 import {
   ProductQuerySchema,
   CreateProductSchema,
@@ -164,6 +165,7 @@ export async function POST(req: NextRequest) {
       comparePrice: input.comparePrice,
       purchasePrice: input.purchasePrice ?? null,
       allowLossSale: Boolean(input.allowLossSale),
+      affiliateProfitPercent: input.affiliateProfitPercent ?? 0,
       options: input.options
         ? typeof input.options === 'string'
           ? input.options
@@ -186,7 +188,7 @@ export async function POST(req: NextRequest) {
       isFeatured: input.isFeatured,
       status: input.status,
       category: { connect: { id: input.categoryId } },
-      retailer: { connect: { id: session.userId } },
+      retailer: { connect: { id: await getEffectiveRetailerId(session.userId) } },
     }
 
     let createdProduct: any

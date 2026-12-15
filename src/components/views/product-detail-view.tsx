@@ -526,18 +526,25 @@ export function ProductDetailView() {
   return (
     <div className="max-w-[1188px] mx-auto px-3.5 sm:px-6 py-3 sm:py-6 space-y-4 sm:space-y-6">
       {/* Breadcrumb & Navigation */}
-      <div className="flex items-center justify-between text-xs sm:text-sm text-gray-500">
+      <div className="flex items-center justify-between gap-2 text-xs sm:text-sm text-gray-500">
         <button
           onClick={goBack}
-          className="flex items-center gap-1 font-medium text-gray-700 hover:text-sky-600 transition"
+          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-slate-200 font-medium text-slate-700 hover:bg-sky-50 hover:text-sky-700 hover:border-sky-300 hover:shadow-xs transition-all duration-150 cursor-pointer"
         >
           <ChevronLeft className="h-4 w-4" /> Back to Products
         </button>
         {product.category && (
-          <div className="hidden sm:flex items-center gap-2 text-gray-400">
-            <span>Home</span>
-            <span>/</span>
+          <div className="hidden sm:flex items-center gap-1.5 text-xs">
             <button
+              type="button"
+              onClick={() => navigate({ name: 'home' })}
+              className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-600 font-medium hover:bg-sky-50 hover:text-sky-700 hover:border-sky-300 hover:shadow-xs transition-all duration-150 cursor-pointer"
+            >
+              Home
+            </button>
+            <ChevronRight className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+            <button
+              type="button"
               onClick={() =>
                 navigate({
                   name: 'category',
@@ -545,12 +552,14 @@ export function ProductDetailView() {
                   categoryName: product.category!.name,
                 })
               }
-              className="hover:text-sky-600"
+              className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-600 font-medium hover:bg-sky-50 hover:text-sky-700 hover:border-sky-300 hover:shadow-xs transition-all duration-150 cursor-pointer"
             >
               {product.category.name}
             </button>
-            <span>/</span>
-            <span className="text-gray-700 line-clamp-1 max-w-[200px]">{product.name}</span>
+            <ChevronRight className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+            <span className="px-2.5 py-1 rounded-lg bg-sky-50 border border-sky-200 text-sky-800 font-semibold line-clamp-1 max-w-[220px]">
+              {product.name}
+            </span>
           </div>
         )}
       </div>
@@ -989,10 +998,12 @@ export function ProductDetailView() {
             </div>
 
             <div className="text-xs space-y-2 text-gray-600">
-              <div className="flex items-center gap-2">
-                <RotateCcw className="h-3.5 w-3.5 text-gray-400 shrink-0" />
-                <span>{product.returnPolicy || deliveryConfig?.returnPolicyDefault || '14 days easy return'}</span>
-              </div>
+              {(product.returnPolicy === '' ? '' : product.returnPolicy ?? deliveryConfig?.returnPolicyDefault ?? '14 days easy return') && (
+                <div className="flex items-center gap-2">
+                  <RotateCcw className="h-3.5 w-3.5 text-gray-400 shrink-0" />
+                  <span>{product.returnPolicy ?? deliveryConfig?.returnPolicyDefault ?? '14 days easy return'}</span>
+                </div>
+              )}
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="h-3.5 w-3.5 text-gray-400 shrink-0" />
                 <span>

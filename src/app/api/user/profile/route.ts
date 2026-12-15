@@ -22,6 +22,10 @@ export async function GET() {
         role: true,
         phoneVerified: true,
         address: true,
+        dateOfBirth: true,
+        maritalStatus: true,
+        marriageDay: true,
+        occupation: true,
         storeName: true,
         avatar: true,
         shopSlug: true,
@@ -59,10 +63,30 @@ export async function PUT(req: NextRequest) {
     }
 
     const body = await req.json()
-    const { name, email, phone, address, avatar, storeName, shopSlug, shopBanner, shopBio, affiliateCode } = body
+    const { name, email, phone, address, dateOfBirth, maritalStatus, marriageDay, occupation, avatar, storeName, shopSlug, shopBanner, shopBio, affiliateCode } = body
 
     if (!name || typeof name !== 'string' || name.trim().length < 2) {
       return NextResponse.json({ error: 'Name must be at least 2 characters' }, { status: 400 })
+    }
+
+    const parseOptionalDate = (val: unknown, label: string): { date?: Date | null; error?: string } => {
+      if (val === undefined) return {}
+      if (!val) return { date: null }
+      const parsed = new Date(String(val))
+      if (Number.isNaN(parsed.getTime())) {
+        return { error: `Invalid ${label} date` }
+      }
+      return { date: parsed }
+    }
+
+    const dobResult = parseOptionalDate(dateOfBirth, 'date of birth')
+    if (dobResult.error) {
+      return NextResponse.json({ error: dobResult.error }, { status: 400 })
+    }
+
+    const marriageResult = parseOptionalDate(marriageDay, 'marriage day')
+    if (marriageResult.error) {
+      return NextResponse.json({ error: marriageResult.error }, { status: 400 })
     }
 
     const updateData: {
@@ -70,6 +94,10 @@ export async function PUT(req: NextRequest) {
       email?: string | null
       phone?: string
       address?: string | null
+      dateOfBirth?: Date | null
+      maritalStatus?: string | null
+      marriageDay?: Date | null
+      occupation?: string | null
       avatar?: string | null
       storeName?: string | null
       shopSlug?: string | null
@@ -78,6 +106,19 @@ export async function PUT(req: NextRequest) {
       affiliateCode?: string | null
     } = {
       name: name.trim(),
+    }
+
+    if (dobResult.date !== undefined) {
+      updateData.dateOfBirth = dobResult.date
+    }
+    if (maritalStatus !== undefined) {
+      updateData.maritalStatus = maritalStatus ? String(maritalStatus).trim() : null
+    }
+    if (marriageResult.date !== undefined) {
+      updateData.marriageDay = marriageResult.date
+    }
+    if (occupation !== undefined) {
+      updateData.occupation = occupation ? String(occupation).trim() : null
     }
 
     // Email validation & uniqueness check
@@ -189,6 +230,10 @@ export async function PUT(req: NextRequest) {
         role: true,
         phoneVerified: true,
         address: true,
+        dateOfBirth: true,
+        maritalStatus: true,
+        marriageDay: true,
+        occupation: true,
         storeName: true,
         avatar: true,
         shopSlug: true,

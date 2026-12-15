@@ -24,7 +24,7 @@ import { FlexiBuilderView } from '@/components/bundles/flexi-builder-view'
 import { Button } from '@/components/ui/button'
 import { Database, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion } from 'framer-motion'
 import { BRAND } from '@/lib/brand'
 import { urlToView } from '@/lib/store'
 import { trackEvent } from '@/lib/visitor'
@@ -70,11 +70,13 @@ export default function Home() {
       const urlParams = new URLSearchParams(window.location.search)
       const refCode = urlParams.get('ref') || urlParams.get('affiliate')
       if (refCode) {
-        localStorage.setItem('affiliate_ref', refCode.trim())
+        localStorage.setItem('affiliate_ref', refCode.trim().toUpperCase())
       }
 
       const initialView = urlToView(window.location.pathname, window.location.search)
-      if (initialView.name !== 'home') {
+      if (refCode && (initialView.name === 'home' || initialView.name === 'register')) {
+        useStore.getState().navigate({ name: 'register' }, true)
+      } else if (initialView.name !== 'home') {
         useStore.getState().navigate(initialView, true)
       } else {
         // Track home page visit
@@ -86,7 +88,7 @@ export default function Home() {
     const handlePopState = (e: PopStateEvent) => {
       const targetView = e.state?.view || urlToView(window.location.pathname, window.location.search)
       useStore.setState({ view: targetView })
-      window.scrollTo({ top: 0, behavior: 'smooth' })
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior })
       trackEvent({ eventType: 'PAGE_VIEW', path: window.location.pathname + window.location.search })
     }
 
@@ -202,15 +204,13 @@ export default function Home() {
     <div className="min-h-screen flex flex-col bg-[#F1F5F9]">
       {view.name !== 'dashboard' && <Header categories={categories} />}
       <main className="flex-1 overflow-x-clip">
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div
-            key={getViewKey()}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            className="w-full"
-          >
+        <motion.div
+          key={getViewKey()}
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
+          className="w-full"
+        >
             {view.name === 'home' && <HomeView categories={categories} />}
             {view.name === 'login' && <LoginView initialMode="login" />}
             {view.name === 'register' && <LoginView initialMode="register" />}
@@ -231,7 +231,6 @@ export default function Home() {
             {view.name === 'flexi-box' && <FlexiBuilderView slug={view.slug} />}
             {view.name === 'dashboard' && <DashboardView categories={categories} />}
           </motion.div>
-        </AnimatePresence>
       </main>
       {view.name !== 'dashboard' && <Footer categories={categories} />}
       <AuthModal />

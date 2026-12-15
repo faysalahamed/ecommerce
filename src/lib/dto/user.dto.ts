@@ -64,6 +64,38 @@ export const UpdateUserRoleSchema = z.object({
 
 export type UpdateUserRoleInput = z.infer<typeof UpdateUserRoleSchema>
 
+const UserProfileOptionalFields = {
+  email: z.string().email('Invalid email address').optional().or(z.literal('')).nullable(),
+  role: z.enum(['ADMIN', 'ORDER_MANAGER', 'RETAILER', 'CUSTOMER']).optional(),
+  phoneVerified: z.boolean().optional(),
+  address: z.string().max(500).optional().nullable(),
+  dateOfBirth: z.string().optional().nullable(),
+  maritalStatus: z.string().max(50).optional().nullable(),
+  marriageDay: z.string().optional().nullable(),
+  occupation: z.string().max(120).optional().nullable(),
+  storeName: z.string().max(100).optional().nullable(),
+}
+
+export const AdminCreateUserSchema = z.object({
+  phone: z.string().min(10, 'Valid phone number required').max(20, 'Phone number too long'),
+  name: z.string().min(2, 'Name must be at least 2 characters').max(100, 'Name cannot exceed 100 characters'),
+  password: z.string().min(6, 'Password must be at least 6 characters').max(100, 'Password cannot exceed 100 characters'),
+  ...UserProfileOptionalFields,
+  role: z.enum(['ADMIN', 'ORDER_MANAGER', 'RETAILER', 'CUSTOMER']).optional().default('CUSTOMER'),
+})
+
+export type AdminCreateUserInput = z.infer<typeof AdminCreateUserSchema>
+
+export const AdminUpdateUserSchema = z.object({
+  userId: z.string().min(1, 'User ID is required'),
+  phone: z.string().min(10, 'Valid phone number required').max(20, 'Phone number too long').optional(),
+  name: z.string().min(2, 'Name must be at least 2 characters').max(100, 'Name cannot exceed 100 characters').optional(),
+  password: z.string().min(6, 'Password must be at least 6 characters').max(100).optional().or(z.literal('')).nullable(),
+  ...UserProfileOptionalFields,
+})
+
+export type AdminUpdateUserInput = z.infer<typeof AdminUpdateUserSchema>
+
 // ==========================================
 // User Output Projections (Response DTOs)
 // ==========================================
@@ -80,7 +112,13 @@ export interface UserDTO {
   role: 'ADMIN' | 'ORDER_MANAGER' | 'RETAILER' | 'CUSTOMER'
   phoneVerified?: boolean
   address?: string | null
+  dateOfBirth?: string | null
+  maritalStatus?: string | null
+  marriageDay?: string | null
+  occupation?: string | null
   storeName?: string | null
+  storeOwnerId?: string | null
+  storeRole?: string | null
   avatar?: string | null
   shopSlug?: string | null
   shopBanner?: string | null
@@ -100,7 +138,13 @@ export function toUserDTO(user: {
   role: string
   phoneVerified?: boolean | null
   address?: string | null
+  dateOfBirth?: Date | string | null
+  maritalStatus?: string | null
+  marriageDay?: Date | string | null
+  occupation?: string | null
   storeName?: string | null
+  storeOwnerId?: string | null
+  storeRole?: string | null
   avatar?: string | null
   shopSlug?: string | null
   shopBanner?: string | null
@@ -121,7 +165,21 @@ export function toUserDTO(user: {
       : 'CUSTOMER') as 'ADMIN' | 'ORDER_MANAGER' | 'RETAILER' | 'CUSTOMER',
     phoneVerified: Boolean(user.phoneVerified),
     address: user.address || null,
+    dateOfBirth: user.dateOfBirth
+      ? typeof user.dateOfBirth === 'string'
+        ? user.dateOfBirth
+        : user.dateOfBirth.toISOString()
+      : null,
+    maritalStatus: user.maritalStatus || null,
+    marriageDay: user.marriageDay
+      ? typeof user.marriageDay === 'string'
+        ? user.marriageDay
+        : user.marriageDay.toISOString()
+      : null,
+    occupation: user.occupation || null,
     storeName: user.storeName || null,
+    storeOwnerId: user.storeOwnerId || null,
+    storeRole: user.storeRole || null,
     avatar: user.avatar || null,
     shopSlug: user.shopSlug || null,
     shopBanner: user.shopBanner || null,

@@ -41,7 +41,9 @@ import {
   ShieldCheck,
   Truck,
   ShoppingBag,
+  PackageSearch,
 } from 'lucide-react'
+import { RequestProductModal } from '@/components/ecommerce/request-product-modal'
 import { toast } from 'sonner'
 import { motion, AnimatePresence } from 'framer-motion'
 import { BRAND } from '@/lib/brand'
@@ -105,6 +107,7 @@ export function Header({ categories = [] }: { categories?: CategoryFE[] }) {
   const [localCategories, setLocalCategories] = useState(categories || [])
   const [loadingCategories, setLoadingCategories] = useState(false)
   const [expandedCatIds, setExpandedCatIds] = useState<Set<string>>(new Set())
+  const [requestProductOpen, setRequestProductOpen] = useState(false)
 
   // On-demand category loader: Only fetches when user opens drawer / requests it
   const loadCategories = async () => {
@@ -188,7 +191,7 @@ export function Header({ categories = [] }: { categories?: CategoryFE[] }) {
       {/* ===================================================================== */}
       {topbar.enabled && (
         <div className="hidden md:block bg-[#EAF3FC] border-b border-sky-100 text-[11px] font-medium text-slate-700">
-          <div className="max-w-[1188px] mx-auto px-4 sm:px-6 py-1.5 flex items-center justify-between gap-4">
+          <div className="max-w-[1300px] mx-auto px-3 sm:px-4 py-1.5 flex items-center justify-between gap-4">
             {/* Left Info Items: Helpline | Safe & Secure | Free Delivery */}
             <div className="flex items-center gap-3.5 min-w-0">
               {topbar.showContactPhone !== false && (
@@ -264,6 +267,16 @@ export function Header({ categories = [] }: { categories?: CategoryFE[] }) {
                 </>
               )}
 
+              <span className="text-slate-300">|</span>
+              <button
+                type="button"
+                onClick={() => setRequestProductOpen(true)}
+                className="hover:text-sky-700 transition cursor-pointer font-semibold text-sky-700 whitespace-nowrap inline-flex items-center gap-1"
+              >
+                <PackageSearch className="w-3 h-3" />
+                Request Product
+              </button>
+
               {topbar.showBecomeSeller && !user && (
                 <>
                   <span className="text-slate-300 hidden xl:inline">|</span>
@@ -285,7 +298,7 @@ export function Header({ categories = [] }: { categories?: CategoryFE[] }) {
       {/* ROW 2: CLEAN WHITE MAIN HEADER (Logo, Pill Search, Wishlist/Cart/User)*/}
       {/* ===================================================================== */}
       <div className="bg-white border-b border-slate-200/80">
-        <div className="max-w-[1188px] mx-auto px-3 sm:px-6 py-2.5 sm:py-3.5">
+        <div className="max-w-[1300px] mx-auto px-3 sm:px-4 py-2.5 sm:py-3.5">
           <div className="flex items-center justify-between gap-3 sm:gap-6">
             {/* 1. Left: Mobile Menu Toggle + Brand Logo with Tagline */}
             <div className="flex items-center gap-2 shrink-0">
@@ -441,6 +454,12 @@ export function Header({ categories = [] }: { categories?: CategoryFE[] }) {
                         </DropdownMenuItem>
                         <DropdownMenuItem onClick={() => navigate({ name: 'wishlist' })}>
                           <Heart className="mr-2 h-4 w-4 text-[#0284C7]" /> My Wishlist
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => navigate({ name: 'dashboard', tab: 'product-requests' })}>
+                          <PackageSearch className="mr-2 h-4 w-4 text-[#0284C7]" /> My Product Requests
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => setRequestProductOpen(true)}>
+                          <PackageSearch className="mr-2 h-4 w-4 text-emerald-600" /> Request a Product
                         </DropdownMenuItem>
                       </>
                     )}
@@ -629,6 +648,11 @@ export function Header({ categories = [] }: { categories?: CategoryFE[] }) {
           </div>
         </SheetContent>
       </Sheet>
+
+      <RequestProductModal
+        open={requestProductOpen}
+        onOpenChange={setRequestProductOpen}
+      />
     </header>
   )
 }

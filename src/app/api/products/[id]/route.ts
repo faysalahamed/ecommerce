@@ -5,6 +5,7 @@ import { getSession } from '@/lib/auth'
 import { UpdateProductSchema, toProductDTO } from '@/lib/dto'
 import { calculateSellerMetrics } from '@/lib/seller-metrics'
 import { getUserEffectivePermissions, checkServerRight } from '@/lib/rbac'
+import { getEffectiveRetailerId } from '@/lib/store-staff-server'
 import {
   successResponse,
   errorResponse,
@@ -82,7 +83,7 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
       )
     }
 
-    if (session.role === 'RETAILER' && existing.retailerId !== session.userId) {
+    if (session.role === 'RETAILER' && existing.retailerId !== (await getEffectiveRetailerId(session.userId))) {
       return errorResponse('Forbidden: You can only edit your own products', 403)
     }
 
@@ -105,7 +106,9 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
 
       const purchaseChanged =
         (input.purchasePrice !== undefined && input.purchasePrice !== existing.purchasePrice) ||
-        (input.allowLossSale !== undefined && input.allowLossSale !== existing.allowLossSale)
+        (input.allowLossSale !== undefined && input.allowLossSale !== existing.allowLossSale) ||
+        (input.affiliateProfitPercent !== undefined &&
+          input.affiliateProfitPercent !== existing.affiliateProfitPercent)
       if (purchaseChanged && !perm.rights.includes('product.field.purchasePrice')) {
         return errorResponse('Forbidden: You do not have permission (product.field.purchasePrice) to update purchase value.', 403)
       }
@@ -152,6 +155,9 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
     if (input.comparePrice !== undefined) updates.comparePrice = input.comparePrice
     if (input.purchasePrice !== undefined) updates.purchasePrice = input.purchasePrice
     if (input.allowLossSale !== undefined) updates.allowLossSale = input.allowLossSale
+    if (input.affiliateProfitPercent !== undefined) {
+      updates.affiliateProfitPercent = input.affiliateProfitPercent ?? 0
+    }
     if (input.options !== undefined) {
       updates.options = input.options
         ? typeof input.options === 'string'
@@ -239,7 +245,7 @@ export async function DELETE(_req: NextRequest, ctx: { params: Promise<{ id: str
       return errorResponse('Forbidden: You do not have permission (product.delete) to delete products', 403)
     }
 
-    if (session.role === 'RETAILER' && existing.retailerId !== session.userId) {
+    if (session.role === 'RETAILER' && existing.retailerId !== (await getEffectiveRetailerId(session.userId))) {
       return errorResponse('Forbidden: You can only delete your own products', 403)
     }
 

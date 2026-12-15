@@ -62,6 +62,18 @@ export function HomeView({
   const [flashSale, setFlashSale] = useState<ProductFE[]>([])
   const [featured, setFeatured] = useState<ProductFE[]>([])
   const [latest, setLatest] = useState<ProductFE[]>([])
+  const [bundleConfigs, setBundleConfigs] = useState<
+    Array<{
+      id?: string
+      slug: string
+      title: string
+      subtitle?: string | null
+      bannerImage?: string | null
+      unitPlural?: string
+      variants?: Array<{ label?: string }>
+      tiers?: Array<{ minItems?: number; minQty?: number; discountPercent?: number; discountPct?: number }>
+    }>
+  >([])
   const [isPersonalized, setIsPersonalized] = useState(false)
   const [loading, setLoading] = useState(true)
   const [visibleCount, setVisibleCount] = useState(18) // Multiples of 6 for clean 6-column rows
@@ -114,15 +126,17 @@ export function HomeView({
           clientCategoryIds ? `&categories=${encodeURIComponent(clientCategoryIds)}` : ''
         }${clientBrands ? `&brands=${encodeURIComponent(clientBrands)}` : ''}`
 
-        const [flashRes, featRes, recoRes] = await Promise.all([
+        const [flashRes, featRes, recoRes, bundlesRes] = await Promise.all([
           fetch('/api/products?flash=true&limit=12').then((r) => r.json()).catch(() => ({ products: [] })),
           fetch('/api/products?featured=true&limit=12').then((r) => r.json()).catch(() => ({ products: [] })),
           fetch(recoUrl).then((r) => r.json()).catch(() => ({ products: [] })),
+          fetch('/api/bundles').then((r) => r.json()).catch(() => ({ configs: [] })),
         ])
         if (!mounted) return
         setFlashSale(flashRes.products || [])
         setFeatured(featRes.products || [])
         setLatest(recoRes.products || [])
+        setBundleConfigs(Array.isArray(bundlesRes.configs) ? bundlesRes.configs : [])
         setIsPersonalized(Boolean(recoRes.personalized))
       } finally {
         if (mounted) setLoading(false)
@@ -208,7 +222,7 @@ export function HomeView({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.28 }}
-      className="max-w-[1188px] mx-auto px-3.5 sm:px-6 py-2.5 sm:py-5 space-y-4 sm:space-y-6"
+      className="max-w-[1300px] mx-auto px-3 sm:px-4 py-2.5 sm:py-4 space-y-4 sm:space-y-5"
     >
       {/* 1. Hero Carousel + Dynamic Side Value Banners */}
       <motion.section
@@ -250,45 +264,122 @@ export function HomeView({
         )}
       </motion.section>
 
-      {/* 1.4 Custom Flexible Package Builder (GP Flexiplan Style Feature Banner) */}
-      <motion.section
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.32, delay: 0.05, ease: 'easeOut' }}
-        onClick={() => navigate({ name: 'flexi-box', slug: 'attar-flexiplan' })}
-        className="cursor-pointer relative overflow-hidden rounded-2xl p-5 sm:p-6 bg-gradient-to-r from-slate-900 via-indigo-950 to-sky-950 text-white border border-sky-800/50 shadow-sm hover:shadow-lg transition-all duration-300 group"
-      >
-        <div
-          className="absolute right-0 top-0 bottom-0 w-1/3 bg-cover bg-center opacity-20 group-hover:scale-105 transition-transform duration-500 hidden sm:block"
-          style={{ backgroundImage: `url(https://images.unsplash.com/photo-1592945403244-b3fbafd7f539?w=800&q=80)` }}
-        />
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="space-y-1.5 max-w-xl">
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-sky-500/25 border border-sky-400/30 text-sky-300 text-[11px] font-bold">
-              <Sparkles className="h-3 w-3 text-sky-300" />
-              <span>GP Flexiplan Inspired • Custom Package Builder</span>
+      {/* 1.4 Dynamic Custom Flexible Package Builders (GP Flexiplan Style Feature Banners) */}
+      {bundleConfigs.length > 0 && (
+        <motion.section
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.32, delay: 0.05, ease: 'easeOut' }}
+          className="space-y-2.5"
+        >
+          {bundleConfigs.length > 1 && (
+            <div className="flex items-center justify-between pb-0.5">
+              <h3 className="text-xs sm:text-sm font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+                <Sparkles className="h-4 w-4 text-[#0284C7]" />
+                Custom Flexi-Package Builders ({bundleConfigs.length})
+              </h3>
+              <span className="text-[11px] text-slate-500 hidden sm:inline">
+                Mix &amp; match items to unlock tiered volume discounts
+              </span>
             </div>
-            <h3 className="text-lg sm:text-2xl font-black text-white tracking-tight">
-              Build Your Custom Attar Box (3ml • 6ml • 9ml)
-            </h3>
-            <p className="text-xs text-sky-100/80">
-              Mix &amp; match your favorite fragrance oils (Oud, Musk, Rose, Amber) into one signature box and unlock up to{' '}
-              <strong className="text-emerald-400">15% Volume Discount</strong>!
-            </p>
-          </div>
+          )}
 
-          <div className="flex items-center gap-3 shrink-0">
-            <div className="hidden lg:flex flex-col text-right">
-              <span className="text-[11px] text-sky-200 font-semibold">Tiered Savings</span>
-              <span className="text-xs font-black text-emerald-400">3+ Bottles: 5% | 5+: 10% | 8+: 15%</span>
-            </div>
-            <span className="bg-sky-500 group-hover:bg-sky-400 text-white font-extrabold text-xs h-9 px-5 rounded-xl shadow-xs group-hover:translate-x-1 transition-all inline-flex items-center gap-1.5">
-              <span>Build My Box</span>
-              <ChevronRight className="h-4 w-4" />
-            </span>
+          <div
+            className={`grid gap-3 ${
+              bundleConfigs.length === 1
+                ? 'grid-cols-1'
+                : bundleConfigs.length === 2
+                  ? 'grid-cols-1 md:grid-cols-2'
+                  : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3'
+            }`}
+          >
+            {bundleConfigs.map((bundle) => {
+              const normalizedTiers = (bundle.tiers || []).map((t) => ({
+                qty: t.minItems ?? t.minQty ?? 0,
+                pct: t.discountPercent ?? t.discountPct ?? 0,
+              }))
+              const sortedTiers = [...normalizedTiers].sort((a, b) => a.qty - b.qty)
+              const maxDiscount =
+                sortedTiers.length > 0 ? Math.max(...sortedTiers.map((t) => t.pct)) : 0
+              const tierSummary = sortedTiers
+                .map((t) => `${t.qty}+: ${t.pct}%`)
+                .join(' | ')
+              const variantLabels = (bundle.variants || [])
+                .map((v) => v.label)
+                .filter(Boolean)
+                .join(' • ')
+
+              return (
+                <div
+                  key={bundle.slug}
+                  onClick={() => navigate({ name: 'flexi-box', slug: bundle.slug })}
+                  className="cursor-pointer relative overflow-hidden rounded-2xl p-5 sm:p-6 bg-gradient-to-r from-slate-900 via-indigo-950 to-sky-950 text-white border border-sky-800/50 shadow-sm hover:shadow-lg transition-all duration-300 group flex flex-col justify-between"
+                >
+                  {bundle.bannerImage && (
+                    <div
+                      className="absolute right-0 top-0 bottom-0 w-1/3 bg-cover bg-center opacity-20 group-hover:scale-105 transition-transform duration-500 hidden sm:block"
+                      style={{ backgroundImage: `url(${bundle.bannerImage})` }}
+                    />
+                  )}
+                  <div
+                    className={`relative z-10 flex ${
+                      bundleConfigs.length === 1
+                        ? 'flex-col md:flex-row md:items-center justify-between gap-4'
+                        : 'flex-col justify-between gap-4 h-full'
+                    }`}
+                  >
+                    <div className="space-y-1.5 max-w-xl">
+                      <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-sky-500/25 border border-sky-400/30 text-sky-300 text-[11px] font-bold">
+                        <Sparkles className="h-3 w-3 text-sky-300" />
+                        <span>
+                          {variantLabels
+                            ? `Flexi-Box • ${variantLabels}`
+                            : 'GP Flexiplan Inspired • Custom Package Builder'}
+                        </span>
+                      </div>
+                      <h3
+                        className={`font-black text-white tracking-tight ${
+                          bundleConfigs.length === 1 ? 'text-lg sm:text-2xl' : 'text-base sm:text-lg'
+                        }`}
+                      >
+                        {bundle.title}
+                      </h3>
+                      <p className="text-xs text-sky-100/80 line-clamp-2">
+                        {bundle.subtitle ||
+                          'Mix & match your favorite items into one signature box'}
+                        {maxDiscount > 0 && (
+                          <>
+                            {' '}
+                            — unlock up to{' '}
+                            <strong className="text-emerald-400">{maxDiscount}% Volume Discount</strong>!
+                          </>
+                        )}
+                      </p>
+                    </div>
+
+                    <div
+                      className={`flex items-center gap-3 shrink-0 ${
+                        bundleConfigs.length > 1 ? 'justify-between pt-1 border-t border-white/10' : ''
+                      }`}
+                    >
+                      {tierSummary && (
+                        <div className={bundleConfigs.length === 1 ? 'hidden lg:flex flex-col text-right' : 'flex flex-col text-left'}>
+                          <span className="text-[10px] text-sky-200 font-semibold">Tiered Savings</span>
+                          <span className="text-[11px] font-black text-emerald-400">{tierSummary}</span>
+                        </div>
+                      )}
+                      <span className="bg-sky-500 group-hover:bg-sky-400 text-white font-extrabold text-xs h-9 px-4 sm:px-5 rounded-xl shadow-xs group-hover:translate-x-1 transition-all inline-flex items-center gap-1.5 ml-auto">
+                        <span>Build My Box</span>
+                        <ChevronRight className="h-4 w-4" />
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )
+            })}
           </div>
-        </div>
-      </motion.section>
+        </motion.section>
+      )}
 
       {/* 1.5. Dynamic Promotional & Advertisement Offers Section (Post-Slider) */}
       {adBannersConfig?.enabled !== false && adBannersConfig?.items && adBannersConfig.items.length > 0 && (
@@ -410,7 +501,7 @@ export function HomeView({
           </div>
 
           {loading ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5 sm:gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-1.5">
               {Array.from({ length: 6 }).map((_, i) => (
                 <Skeleton key={i} className="h-64 rounded-lg" />
               ))}
@@ -420,7 +511,7 @@ export function HomeView({
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ duration: 0.3 }}
-              className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5 sm:gap-3"
+              className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-1.5"
             >
               {flashSale.slice(0, 12).map((p) => (
                 <ProductCard key={p.id} product={p} />
@@ -453,7 +544,7 @@ export function HomeView({
           </div>
 
           {loading ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5 sm:gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-1.5">
               {Array.from({ length: 12 }).map((_, i) => (
                 <Skeleton key={i} className="h-64 rounded-lg" />
               ))}
@@ -463,7 +554,7 @@ export function HomeView({
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ duration: 0.3 }}
-              className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5 sm:gap-3"
+              className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-1.5"
             >
               {featured.slice(0, 12).map((p) => (
                 <ProductCard key={p.id} product={p} />
@@ -495,7 +586,7 @@ export function HomeView({
         </div>
 
         {loading ? (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5 sm:gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-1.5">
             {Array.from({ length: 18 }).map((_, i) => (
               <Skeleton key={i} className="h-64 rounded-lg" />
             ))}
@@ -505,7 +596,7 @@ export function HomeView({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ duration: 0.3 }}
-            className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5 sm:gap-3"
+            className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-1.5"
           >
             {latest.slice(0, visibleCount).map((p) => (
               <ProductCard key={p.id} product={p} />
